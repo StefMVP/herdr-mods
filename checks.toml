@@ -1,0 +1,15 @@
+# Declarative check graph (`fleet gate validate`, `fleet gate run --tier pre-submit|land|ci`).
+presets = ["testing-playbook", "rust-workspace"]
+
+[defaults]
+quiet_pass = true
+
+[check.node-tests]
+tier = "pre-submit"
+run = "node --import ./tests/herdr-loader.mjs --test tests/activity.test.mjs tests/mods.test.mjs"
+inputs = ["shared/**", "mods/**", "tests/**"]
+
+[check.repo-guard]
+tier = "land"
+run = "repo-guard check --repo . --mode tracked"
+inputs = ["**"]

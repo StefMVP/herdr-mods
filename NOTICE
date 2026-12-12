@@ -1,0 +1,9 @@
+herdr-mods
+Copyright 2026 StefMVP
+
+This product includes software derived from herdr-app
+(https://github.com/herdrdev/herdr-app), licensed under the Apache License,
+Version 2.0:
+- mods/spaces-working (derived from the shipped spaces mod)
+- mods/agents-collapsible (derived from the shipped agents mod)
+- mods/toast-muted (derived from the shipped toast mod)

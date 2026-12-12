@@ -1,0 +1,11 @@
+[[model]]
+kind = "tla"
+module = "SpaceActivity"
+safe = "space-activity/SpaceActivity.cfg"
+unsafe = ["space-activity/SpaceActivityUnsafe.cfg"]
+
+[[model]]
+kind = "tla"
+module = "ThreadActivity"
+safe = "space-activity/ThreadActivity.cfg"
+unsafe = ["space-activity/ThreadActivityUnsafe.cfg"]

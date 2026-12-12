@@ -1,0 +1,10 @@
+{
+  "place": "none",
+  "title": "Folio link handler",
+  "link_handlers": [
+    {
+      "kind": "file",
+      "pattern": "(?i)\\.(html?|md)$"
+    }
+  ]
+}

@@ -9,6 +9,7 @@ import { loadRuntimeConfig, parseRuntimeConfig } from "./runtime-config.js";
 import { findLayoutNode, openExternalTarget } from "./ui-kit.js";
 import {
   ADAPTER_LABELS,
+  formatMarkdownWithEntities,
   normalizeReaderMode,
   parseTranscript,
   resolveDesktopView,
@@ -61,15 +62,15 @@ export default class CleanReader extends View {
     this.lastPollAt = 0;
     this.lastTerminal = null;
     this.lastDigest = "";
-    this.parsed = { adapter: "generic", blocks: [], liveStatus: null };
-    this.expandedTools = new Set();
+    this.parsed = { adapter: "generic", blocks: [], liveProgress: null, liveStatus: null, queued: [], needsAttention: null };
+    this.expandedKeys = new Set();
     this.error = null;
     this.handle = cx.focus_handle();
 
     const part = props()?.part ?? "view";
     if (part === "view") {
       this.scroll = ScrollHandle.new();
-      this.input = InputState.new({ placeholder: "Reply to agent…" });
+      this.input = InputState.new({ placeholder: "Reply or queue…" });
       this.input.on("change", (_e, cx) => cx.notify());
       this.input.on("submit", (_e, cx) => this.sendReply(cx));
     }
@@ -98,7 +99,6 @@ export default class CleanReader extends View {
       return;
     }
 
-    // View instance: listen for focus command and poll only when visible AND active in main-stack.
     cx.spawn(async cx => {
       while (this.alive) {
         const cmd = await nextCommand();
@@ -129,6 +129,12 @@ export default class CleanReader extends View {
 
   currentTarget() {
     return resolveFocusedTerminalTarget(focused(), spaces(), panes(), terminals(), agents());
+  }
+
+  toggleKey(key, cx) {
+    if (this.expandedKeys.has(key)) this.expandedKeys.delete(key);
+    else this.expandedKeys.add(key);
+    cx.notify();
   }
 
   setMode(nextMode, cx) {
@@ -184,7 +190,7 @@ export default class CleanReader extends View {
             const prevBlocksLen = this.parsed.blocks.length;
             const pinned = switched || this.isNearBottom();
             this.parsed = parseTranscript(target.adapterId, raw);
-            if (switched) this.expandedTools.clear();
+            if (switched) this.expandedKeys.clear();
             cx.notify();
             if (pinned && this.parsed.blocks.length > 0 && (switched || this.parsed.blocks.length >= prevBlocksLen)) {
               const lastIdx = this.parsed.blocks.length - 1;
@@ -246,12 +252,12 @@ export default class CleanReader extends View {
     });
   }
 
-  sendKey(key, cx) {
+  sendKeys(keys, cx) {
     const target = this.currentTarget();
     if (!target.terminal) return;
     cx.spawn(async cx => {
       try {
-        await hc(["keys", target.terminal, key]);
+        await hc(["keys", target.terminal, ...keys]);
       } catch (err) {
         if (this.alive) this.error = String(err?.message ?? err);
       }
@@ -295,75 +301,201 @@ export default class CleanReader extends View {
       );
   }
 
+  renderActionItem(item, key, t, monoFont) {
+    const green = t.ansi2 ?? t.working;
+    const amber = t.ansi3 ?? t.accent;
+    const red = t.ansi1 ?? t.blocked;
+
+    if (item.kind === "thought") {
+      return h_flex()
+        .id(`rd-act-${key}`).w_full().gap(6).items_center()
+        .child(div().w(12).flex_none().text_size(10.5).text_color(t.dim).child(item.glyph || "○"))
+        .child(div().flex_1().min_w(0).truncate().text_size(11.5).text_color(t.dim)
+          .when(Boolean(monoFont), d => d.font_family(monoFont))
+          .child(item.label));
+    }
+
+    if (item.kind === "rollup") {
+      const expandable = Array.isArray(item.hiddenItems) && item.hiddenItems.length > 0;
+      const open = expandable && this.expandedKeys.has(key);
+      const labelColor = item.hasFail ? red : t.dim;
+      return v_flex().id(`rd-rollup-${key}`).w_full().gap(2)
+        .child(
+          div()
+            .id(`rd-rollup-btn-${key}`).pl(18).w_full().truncate().text_size(11.5).text_color(labelColor)
+            .when(Boolean(monoFont), d => d.font_family(monoFont))
+            .when(expandable, el => el.role("button").hover(s => s.text_color(t.foreground)).on_click((_e, cx) => this.toggleKey(key, cx)))
+            .child(open ? `▾ Hide ${item.hiddenItems.length} actions` : item.label),
+        )
+        .when(open, el => el.child(
+          v_flex().pl(14).ml(4).gap(2).border_l(1).border_color(t.border)
+            .children(item.hiddenItems.map((sub, sIdx) => this.renderActionItem(sub, `${key}-s${sIdx}`, t, monoFont))),
+        ));
+    }
+
+    const dotGlyph = item.kind === "running" ? "○" : "●";
+    const dotColor =
+      item.kind === "running"
+        ? amber
+        : item.tone === "green"
+          ? green
+          : item.tone === "red"
+            ? red
+            : item.tone === "amber"
+              ? amber
+              : t.dim;
+    const hasDiff = item.kind === "edit" && Array.isArray(item.diffLines) && item.diffLines.length > 0;
+    const hasDetail = item.kind === "cmd" && Boolean(item.detail);
+    const expandable = hasDiff || hasDetail;
+    const open = expandable && this.expandedKeys.has(key);
+    const textColor = item.kind === "signal" ? t.dim : t.muted;
+    const metaColor = item.tone === "red" ? red : (item.kind === "edit" ? green : t.dim);
+
+    return v_flex().id(`rd-act-${key}`).w_full().gap(2)
+      .child(
+        h_flex()
+          .id(`rd-act-row-${key}`).w_full().gap(6).items_center().rounded(4).px(2).py(1)
+          .when(expandable, el => el.role("button").hover(s => s.bg(t.hover)).on_click((_e, cx) => this.toggleKey(key, cx)))
+          .child(div().w(12).flex_none().text_size(10).text_color(dotColor).child(dotGlyph))
+          .child(div().flex_1().min_w(0).truncate().text_size(11.5).text_color(textColor)
+            .when(Boolean(monoFont), d => d.font_family(monoFont))
+            .child(item.label))
+          .when(Boolean(item.meta), el => el.child(
+            div().flex_none().text_size(11).text_color(metaColor)
+              .when(Boolean(monoFont), d => d.font_family(monoFont))
+              .child(item.meta),
+          )),
+      )
+      .when(open && hasDiff, el => el.child(
+        v_flex().ml(18).px(10).py(6).gap(1).rounded(6).bg(t.chrome).border_1().border_color(t.border)
+          .children(item.diffLines.slice(0, 60).map((line, lIdx) => {
+            const c = /^\s*(?:\d+\s+)?\+/.test(line) ? green : (/^\s*(?:\d+\s+)?-/.test(line) ? red : t.muted);
+            return div().id(`rd-diff-${key}-${lIdx}`).text_size(11.5).text_color(c)
+              .when(Boolean(monoFont), d => d.font_family(monoFont))
+              .child(line || " ");
+          })),
+      ))
+      .when(open && hasDetail, el => el.child(
+        div().ml(18).px(10).py(6).rounded(6).bg(t.surface).border_1().border_color(t.border)
+          .text_size(11.5).text_color(t.muted)
+          .when(Boolean(monoFont), d => d.font_family(monoFont))
+          .child(item.detail),
+      ));
+  }
+
   renderBlock(block, idx, t, monoFont) {
+    const green = t.ansi2 ?? t.working;
+    const amber = t.ansi3 ?? t.accent;
+    const red = t.ansi1 ?? t.blocked;
+
     switch (block.kind) {
-      case "prompt":
-        return v_flex()
-          .id(`rd-prompt-${idx}`).w_full().px(12).py(8).rounded(6)
-          .bg(t.surface).border_l(2).border_color(t.accent)
-          .child(
-            TextView.markdown(`rd-prompt-md-${idx}`, block.text)
-              .raw_html(false).selectable(true)
-              .text_size(13).text_color(t.foreground)
-              .on_link_click((url, cx) => cx.spawn(() => openExternalTarget(url, exec, window()?.platform ?? "linux"))),
-          );
+      case "prompt": {
+        const key = `p-${idx}`;
+        const open = !block.collapsible || this.expandedKeys.has(key);
+        const bodyText = open ? block.text : `${block.preview} ▸ +${block.extraLines} lines`;
+        return div()
+          .id(`rd-prompt-${idx}`).w_full().pt(8).pb(6).border_t(1).border_color(t.border)
+          .text_size(12.5).text_color(t.accent)
+          .when(Boolean(monoFont), d => d.font_family(monoFont))
+          .when(block.collapsible, el => el
+            .role("button").hover(s => s.bg(t.hover))
+            .on_click((_e, cx) => this.toggleKey(key, cx)))
+          .child(`> ${bodyText}`);
+      }
 
       case "hc": {
-        const borderColor = block.tone === "good" ? t.working : (block.tone === "bad" ? t.blocked : t.accent);
-        const fromLabel = block.fromId ? `${block.fromName} · ${block.fromId}` : block.fromName;
+        const isWarn = block.badge === "REJECT" || block.badge === "blocked";
+        const isGood = block.badge === "done";
+        const borderColor = isWarn ? amber : (isGood ? green : t.border);
+        const badgeColor = isWarn ? amber : (isGood ? green : t.dim);
+        const fromLabel = block.fromId ? `${block.fromId} ${block.fromName}` : block.fromName;
         const paths = Array.isArray(block.paths) ? block.paths : [];
         return v_flex()
-          .id(`rd-hc-${idx}`).w_full().px(12).py(8).gap(4).rounded(6)
-          .bg(t.surface).border_1().border_color(t.border).border_l(3).border_color(borderColor)
-          .child(div().text_size(11.5).font_semibold().text_color(borderColor).child(fromLabel))
+          .id(`rd-hc-${idx}`).w_full().pl(10).py(4).gap(3)
+          .border_l(2).border_color(borderColor)
           .child(
-            TextView.markdown(`rd-hc-md-${idx}`, block.body)
+            h_flex().gap(7).flex_wrap().items_center()
+              .child(div().text_size(11.5).font_semibold().text_color(t.muted)
+                .when(Boolean(monoFont), d => d.font_family(monoFont))
+                .child(fromLabel))
+              .when(Boolean(block.badge), el => el.child(
+                div().text_size(11).font_semibold().text_color(badgeColor)
+                  .when(Boolean(monoFont), d => d.font_family(monoFont))
+                  .child(block.badge),
+              ))
+              .children(paths.slice(0, 3).map((p, pIdx) => {
+                const name = p.split("/").pop() || p;
+                return div()
+                  .id(`rd-hc-path-${idx}-${pIdx}`).px(6).py(1).rounded(4)
+                  .bg(t.surface).border_1().border_color(t.border)
+                  .text_size(11).text_color(t.accent)
+                  .role("button").tooltip(p)
+                  .hover(s => s.bg(t.hover))
+                  .on_click((_e, cx) => cx.spawn(() => openExternalTarget(p, exec, window()?.platform ?? "linux")))
+                  .child(name);
+              })),
+          )
+          .child(
+            TextView.markdown(`rd-hc-md-${idx}`, formatMarkdownWithEntities(block.body))
               .raw_html(false).selectable(true)
               .text_size(12.5).text_color(t.foreground)
               .on_link_click((url, cx) => cx.spawn(() => openExternalTarget(url, exec, window()?.platform ?? "linux"))),
-          )
-          .when(paths.length > 0, el => el.child(
-            h_flex().gap(6).flex_wrap().pt(2).children(paths.map((p, pIdx) => {
-              const name = p.split("/").pop() || p;
-              return div()
-                .id(`rd-hc-path-${idx}-${pIdx}`).px(7).py(2).rounded(5)
-                .bg(t.chrome).border_1().border_color(t.border)
-                .text_size(11.5).text_color(t.accent)
-                .role("button").tooltip(p)
-                .hover(s => s.bg(t.hover))
-                .on_click((_e, cx) => cx.spawn(() => openExternalTarget(p, exec, window()?.platform ?? "linux")))
-                .child(name);
-            })),
-          ));
+          );
       }
 
-      case "tool": {
-        const expanded = this.expandedTools.has(idx);
-        const dotColor = block.tone === "good" ? t.working : (block.tone === "bad" ? t.blocked : t.dim);
-        const hasDetail = Boolean(block.detail);
+      case "burst":
         return v_flex()
-          .id(`rd-tool-${idx}`).w_full().rounded(6).bg(t.surface).border_1().border_color(t.border)
+          .id(`rd-burst-${idx}`).w_full().py(2).gap(2)
+          .children(block.items.map((item, iIdx) => this.renderActionItem(item, `${block.id}-${iIdx}`, t, monoFont)));
+
+      case "approval":
+        return v_flex()
+          .id(`rd-approve-${idx}`).w_full().p(10).gap(8).rounded(6)
+          .bg(t.surface).border_1().border_color(amber)
+          .child(div().text_size(12.5).text_color(t.foreground)
+            .when(Boolean(monoFont), d => d.font_family(monoFont))
+            .child(block.prompt))
           .child(
-            h_flex()
-              .id(`rd-tool-row-${idx}`).w_full().px(10).py(5).gap(8).items_center()
-              .when(hasDetail, el => el
-                .role("button").hover(s => s.bg(t.hover))
-                .on_click((_e, cx) => {
-                  if (this.expandedTools.has(idx)) this.expandedTools.delete(idx);
-                  else this.expandedTools.add(idx);
-                  cx.notify();
-                }))
-              .child(div().size(6).flex_none().rounded_full().bg(dotColor))
-              .child(div().flex_1().min_w(0).truncate().text_size(12).text_color(t.muted).child(block.summary))
-              .when(hasDetail, el => el.child(div().flex_none().text_size(10.5).text_color(t.dim).child(expanded ? "▾" : "▸"))),
-          )
-          .when(hasDetail && expanded, el => el.child(
-            div().w_full().px(10).py(6).border_t(1).border_color(t.border)
-              .text_size(12).text_color(t.muted)
-              .when(Boolean(monoFont), d => d.font_family(monoFont))
-              .child(block.detail),
-          ));
+            h_flex().gap(8)
+              .child(
+                h_flex().id(`rd-ap-allow-${idx}`).h(26).px(12).items_center().rounded(5)
+                  .bg(t.solid).text_color(t.solid_foreground).text_size(12).font_medium()
+                  .role("button").on_click((_e, cx) => this.sendKeys([block.allowKey, "enter"], cx))
+                  .child("Allow"),
+              )
+              .child(
+                h_flex().id(`rd-ap-deny-${idx}`).h(26).px(12).items_center().rounded(5)
+                  .bg(t.raised).text_color(t.foreground).text_size(12)
+                  .role("button").on_click((_e, cx) => this.sendKeys(["esc"], cx))
+                  .child("Esc"),
+              ),
+          );
+
+      case "list": {
+        const md = block.items
+          .map(it => `${"  ".repeat(it.depth)}${it.ordered ? it.marker : "-"} ${formatMarkdownWithEntities(it.text)}`)
+          .join("\n");
+        return div().id(`rd-list-${idx}`).w_full().px(2).child(
+          TextView.markdown(`rd-list-md-${idx}`, md)
+            .raw_html(false).selectable(true)
+            .text_size(13).text_color(t.foreground)
+            .on_link_click((url, cx) => cx.spawn(() => openExternalTarget(url, exec, window()?.platform ?? "linux"))),
+        );
       }
+
+      case "table":
+        return v_flex()
+          .id(`rd-table-${idx}`).w_full().my(2).rounded(5).border_1().border_color(t.border)
+          .children(block.rows.map((row, rIdx) => h_flex()
+            .id(`rd-tr-${idx}-${rIdx}`).w_full().px(8).py(4).gap(8)
+            .when(rIdx > 0, el => el.border_t(1).border_color(t.border))
+            .when(rIdx === 0, el => el.bg(t.surface))
+            .children(row.map((cell, cIdx) => div()
+              .id(`rd-td-${idx}-${rIdx}-${cIdx}`).flex_1().min_w(0).truncate()
+              .text_size(11.5).text_color(rIdx === 0 ? t.muted : t.foreground)
+              .when(rIdx === 0, d => d.font_semibold())
+              .when(Boolean(monoFont), d => d.font_family(monoFont))
+              .child(cell)))));
 
       case "code":
         return v_flex()
@@ -371,25 +503,86 @@ export default class CleanReader extends View {
           .bg(t.chrome).border_1().border_color(t.border)
           .children(block.lines.map((line, lineIdx) => {
             const color = /^\s*(?:\d+\s+)?\+/.test(line)
-              ? t.working
-              : (/^\s*(?:\d+\s+)?-/.test(line) ? t.blocked : t.foreground);
+              ? green
+              : (/^\s*(?:\d+\s+)?-/.test(line) ? red : t.foreground);
             return div().id(`rd-code-${idx}-${lineIdx}`).text_size(12).text_color(color)
               .when(Boolean(monoFont), d => d.font_family(monoFont))
               .child(line || " ");
           }));
 
-      case "status":
-        return div().id(`rd-status-${idx}`).px(2).text_size(11.5).text_color(t.dim).child(block.text);
-
       case "text":
       default:
         return div().id(`rd-text-${idx}`).w_full().px(2).child(
-          TextView.markdown(`rd-text-md-${idx}`, block.text)
+          TextView.markdown(`rd-text-md-${idx}`, formatMarkdownWithEntities(block.text))
             .raw_html(false).selectable(true)
             .text_size(13.5).text_color(t.foreground)
             .on_link_click((url, cx) => cx.spawn(() => openExternalTarget(url, exec, window()?.platform ?? "linux"))),
         );
     }
+  }
+
+  renderLiveFooter(t, monoFont) {
+    const live = this.parsed.liveProgress;
+    if (!live) return null;
+    const amber = t.ansi3 ?? t.accent;
+    const parts = [live.label];
+    if (live.elapsed) parts.push(live.elapsed);
+    if (live.tokens) parts.push(live.tokens);
+    const steps = Array.isArray(live.steps) ? live.steps : [];
+
+    return v_flex()
+      .id("rd-live-footer").w_full().flex_none().px(16).py(7).gap(3)
+      .border_t(1).border_color(t.border).bg(t.chrome)
+      .child(
+        h_flex().w_full().min_w(0).gap(7).items_center()
+          .child(
+            div().size(7).flex_none().rounded_full().bg(t.accent)
+              .loop("opacity", { from: 0.3, to: 1, period: 1000 }),
+          )
+          .when(live.bgCount > 0, el => el.child(
+            h_flex().id("rd-bg-pill").h(17).px(6).flex_none().items_center().justify_center()
+              .rounded(9).bg(t.surface).border_1().border_color(amber)
+              .text_size(11).font_semibold().text_color(amber)
+              .when(Boolean(monoFont), d => d.font_family(monoFont))
+              .child(String(live.bgCount)),
+          ))
+          .child(
+            div().flex_1().min_w(0).truncate().text_size(12).text_color(t.foreground)
+              .when(Boolean(monoFont), d => d.font_family(monoFont))
+              .child(parts.join(" · ")),
+          ),
+      )
+      .when(steps.length > 0, el => el.child(
+        v_flex().pl(12).ml(3).gap(2).border_l(1).border_color(t.border)
+          .children(steps.map((s, sIdx) => {
+            const glyph = s.kind === "ok" ? "✓" : (s.kind === "now" ? "●" : "○");
+            const color = s.kind === "now" ? amber : t.muted;
+            return div().id(`rd-step-${sIdx}`).truncate().text_size(11.5).text_color(color)
+              .when(Boolean(monoFont), d => d.font_family(monoFont))
+              .child(`${glyph} ${s.text}`);
+          })),
+      ));
+  }
+
+  renderQueuedStrip(t, monoFont) {
+    const queued = Array.isArray(this.parsed.queued) ? this.parsed.queued : [];
+    if (!queued.length) return null;
+    return v_flex()
+      .id("rd-queued-strip").w_full().flex_none().px(16).py(6).gap(3)
+      .border_t(1).border_color(t.border).bg(t.surface)
+      .children(queued.slice(0, 3).map((q, qIdx) => h_flex()
+        .id(`rd-q-${qIdx}`).w_full().min_w(0).gap(6).items_center()
+        .child(div().flex_none().text_size(11.5).text_color(t.accent).child("▸"))
+        .child(div().flex_1().min_w(0).truncate().text_size(11.5).text_color(t.foreground)
+          .when(Boolean(monoFont), d => d.font_family(monoFont))
+          .child(q.text))
+        .when(Boolean(q.shortcut), el => el.child(
+          div().id(`rd-qsend-${qIdx}`).flex_none().px(6).py(1).rounded(4)
+            .bg(t.raised).text_size(11).text_color(t.accent)
+            .role("button").hover(s => s.bg(t.hover))
+            .on_click((_e, cx) => this.sendKeys([q.shortcut], cx))
+            .child("Send now"),
+        ))));
   }
 
   renderView(t, cx) {
@@ -404,8 +597,9 @@ export default class CleanReader extends View {
       ? t.working
       : (target.status === "blocked" ? t.blocked : (target.status === "done" ? t.done : t.dim));
     const adapterLabel = ADAPTER_LABELS[this.parsed.adapter] ?? target.label;
-    const liveStatus = this.parsed.liveStatus ?? (target.status === "working" ? "Working" : null);
     const hasDraft = Boolean(this.input?.value()?.trim());
+    const liveFooter = this.renderLiveFooter(t, monoFont);
+    const queuedStrip = this.renderQueuedStrip(t, monoFont);
 
     const quietAction = (id, label, tooltip, onClick) => h_flex()
       .id(id).h(22).px(7).items_center().rounded(5)
@@ -424,24 +618,21 @@ export default class CleanReader extends View {
             h_flex().min_w(0).gap(8).items_center()
               .child(
                 div().size(7).flex_none().rounded_full().bg(statusDotColor)
-                  .when(Boolean(liveStatus), d => d.loop("opacity", { from: 0.35, to: 1, period: 1100 })),
+                  .when(Boolean(this.parsed.liveProgress), d => d.loop("opacity", { from: 0.35, to: 1, period: 1100 })),
               )
-              .child(div().text_size(12).font_medium().text_color(t.foreground).child(adapterLabel))
-              .when(Boolean(liveStatus), el => el.child(
-                div().min_w(0).truncate().text_size(11.5).text_color(t.muted).child(liveStatus),
-              )),
+              .child(div().text_size(12).font_medium().text_color(t.foreground).child(adapterLabel)),
           )
           .child(
             h_flex().gap(4).flex_none().items_center()
-              .child(quietAction("rd-esc", "Esc", "Send Escape to agent", (_e, cx) => this.sendKey("esc", cx)))
-              .child(quietAction("rd-ctrl-c", "^C", "Interrupt agent (Ctrl+C)", (_e, cx) => this.sendKey("ctrl+c", cx)))
+              .child(quietAction("rd-esc", "Esc", "Send Escape to agent", (_e, cx) => this.sendKeys(["esc"], cx)))
+              .child(quietAction("rd-ctrl-c", "^C", "Interrupt agent (Ctrl+C)", (_e, cx) => this.sendKeys(["ctrl+c"], cx)))
               .child(quietAction("rd-open-tty", "Open TTY", "Switch to Raw TTY", (_e, cx) => this.setMode("tty", cx))),
           ),
       )
       .child(
         v_flex()
           .id("rd-scroll").flex_1().min_h(0).w_full().overflow_y_scrollbar().track_scroll(this.scroll)
-          .px(20).py(14).gap(10)
+          .px(20).py(14).gap(9)
           .when(this.parsed.blocks.length === 0, el => el.child(
             div().py(12).text_size(13).text_color(t.dim).child(
               target.terminal ? "Reading terminal output…" : "Select an agent tab to view.",
@@ -449,6 +640,8 @@ export default class CleanReader extends View {
           ))
           .children(this.parsed.blocks.map((block, idx) => this.renderBlock(block, idx, t, monoFont))),
       )
+      .when(Boolean(liveFooter), el => el.child(liveFooter))
+      .when(Boolean(queuedStrip), el => el.child(queuedStrip))
       .when(Boolean(this.error), el => el.child(
         div().px(16).py(6).border_t(1).border_color(t.border).text_size(12).text_color(t.blocked).child(this.error),
       ))

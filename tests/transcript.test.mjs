@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   detectAgentAdapter,
+  formatMarkdownWithEntities,
   isInteractiveNonAgentProgram,
   normalizeReaderMode,
   parseTranscript,
@@ -18,13 +19,24 @@ test("transcript-port strips ANSI escape codes and resolves carriage returns", (
   assert.notEqual(textDigest("abc"), textDigest("abd"));
 });
 
+test("formatMarkdownWithEntities tints technical tokens without false positives on English words", () => {
+  const md = formatMarkdownWithEntities(
+    "That test then time ran on t7bv and mini2 with --allow-non-win (02f55594c) publishing ~/Work/a to :8767.",
+  );
+  assert.match(md, /`t7bv`/);
+  assert.match(md, /`mini2`/);
+  assert.match(md, /`--allow-non-win`/);
+  assert.match(md, /`02f55594c`/);
+  assert.match(md, /`:8767`/);
+  assert.doesNotMatch(md, /`that`|`test`|`then`|`time`/i);
+});
+
 test("transcript-port routes agent tabs to Clean Reader and shells/splits to Raw TTY", () => {
   const spaces = [{ id: "sp1", active: true, tabs: [{ id: "tb1", active: true }] }];
   const panes = [{ id: "p1", tab: "tb1", terminal: "t1", focused: true }];
   const terminals = [{ id: "t1", address: "t1", program: { id: "claude", name: "Claude Code" }, status: "working" }];
   const agents = [{ terminal: "t1", app: "claude", status: "working", space: "sp1", tab: "tb1" }];
 
-  // Even when focused().terminal is null (Clean Reader composer holds focus), active tab resolves cleanly.
   const target = resolveFocusedTerminalTarget({ space: "sp1", tab: "tb1", terminal: null }, spaces, panes, terminals, agents);
   assert.equal(target.terminal, "t1");
   assert.equal(target.adapterId, "claude-code");
@@ -43,7 +55,6 @@ test("transcript-port routes agent tabs to Clean Reader and shells/splits to Raw
     adapterId: "claude-code",
   });
 
-  // Multi-pane split tab stays in Raw TTY so splits are never hidden.
   const splitTarget = resolveFocusedTerminalTarget(
     null,
     spaces,
@@ -54,7 +65,6 @@ test("transcript-port routes agent tabs to Clean Reader and shells/splits to Raw
   assert.equal(resolveDesktopView("clean", splitTarget).stackChild, "main");
   assert.equal(resolveDesktopView("clean", splitTarget).reason, "split_panes");
 
-  // Plain shell or nvim stays in Raw TTY automatically.
   assert.equal(isInteractiveNonAgentProgram("zsh"), true);
   assert.equal(isInteractiveNonAgentProgram("nvim"), true);
   assert.equal(isInteractiveNonAgentProgram("claude"), false);
@@ -69,98 +79,140 @@ test("transcript-port routes agent tabs to Clean Reader and shells/splits to Raw
   assert.equal(resolveDesktopView("clean", shellTarget).reason, "interactive_tty");
 });
 
-test("transcript-port parses Codex, Claude Code, Antigravity, and OpenCode without chrome", () => {
+test("transcript-port parses Codex diff storm, multi-line fleet-signal, hook block, and 1-line [N] bg badge", () => {
   const codex = parseTranscript(
     "codex",
     [
-      "› fix tests",
-      "• Edited src/app.rs",
-      "  └ 12 tests passed",
-      "  10 +let x = 1;",
-      "• Working (12s · esc to interrupt)",
+      '› [fleet-signal] {"kind":"event-wake","summary":"watch w-1 (job:q1212-1531) -> stalled: no progress…',
+      "    ▸ Read motion.ts",
+      "• Edited twin/viewer/motion.ts (+30 -16)",
+      "     56 -  depth: number,",
+      "     56 +  turnAt: number,",
+      "    + Show details",
+      "    ▸ Ran 4 commands",
+      "• Edited ~/.local/share/herdr-lead/demo/reports/viewer.md (+12 -10)",
+      "     1 -# Twin replay",
+      "     1 +# Twin replay v2",
+      "• Blocked by hook",
+      "  └ Blocked: don't poll with sleep.",
+      "    ▸ Running agent-tool wait --timeout 280 -- sh -c 'test -f done || exit 3'",
+      "• First open prose update from Codex.",
+      "• Waiting for background terminal (24m 58s • esc to interrupt) · 2 background terminals running · /ps to view",
+      "  └ fleet job run --backend mini1",
       "⚠ weekly limit resets at 19:00",
       "› Ask Codex to do anything",
       "← for agents · ? for shortcuts",
+      "[hc] only its screen: it is working",
     ].join("\n"),
   );
   assert.equal(codex.adapter, "codex");
-  assert.equal(codex.liveStatus, "Working · 12s");
-  assert.equal(codex.blocks.some(b => b.kind === "prompt" && b.text === "fix tests"), true);
-  assert.equal(codex.blocks.some(b => b.kind === "tool" && b.tone === "good"), true);
-  assert.equal(codex.blocks.some(b => b.kind === "code"), true);
-  assert.equal(codex.blocks.some(b => "text" in b && /weekly limit|Ask Codex/i.test(b.text)), false);
+  assert.equal(codex.liveProgress?.bgCount, 2);
+  assert.equal(codex.liveStatus, "[2] Waiting · 24m 58s");
+  assert.equal(codex.blocks.filter(b => b.kind === "text").length, 1);
+  const burst = codex.blocks.find(b => b.kind === "burst");
+  assert.ok(burst);
+  assert.equal(burst.items.some(it => it.kind === "rollup" && it.hiddenItems.length > 0), true);
+  assert.equal(burst.items.some(it => it.kind === "cmd" && it.tone === "red" && it.meta === "blocked"), true);
+  assert.equal(burst.items.some(it => it.kind === "running"), true);
+  assert.equal(codex.needsAttention?.includes("Blocked by hook"), true);
+});
 
+test("transcript-port parses Claude Code lead, Unicode tables, tall worker briefs, Write() shield, and <hc>", () => {
   const claude = parseTranscript(
     "claude-code",
     [
-      "❯ run check",
-      "● Bash(cargo test)",
-      "  ⎿ 0 failed",
+      " ▐▛███▛█   Claude Code v2.1.325",
+      "❯ goal: Label cards C00001 through C00116.",
+      "  done: Write 116 CSV rows.",
+      "  repo: /Users/example/demo",
+      "  inputs: Only checksums.json.",
+      "  owns: labels.csv only.",
+      "  constraints: Local views only.",
+      "● Write(~/reports/report.md)",
+      "  ⎿ Wrote 8 lines to ~/reports/report.md",
+      "      1 # report",
+      "      2 - ok",
+      '<hc from="t79n checkout-worker">Landed review fixes cleanly. /Users/example/reports/checkout-worker.md</hc>',
       "● All checks are green.",
-      "* Cooked for 1m 44s · done 3:12 PM",
+      "┌────────┬───────┐",
+      "│ Metric │ Count │",
+      "├────────┼───────┤",
+      "│ Pass   │ 14    │",
+      "└────────┴───────┘",
+      "* Sautéed for 1m 44s · done 3:12 PM",
+      "✢ Puttering… (4m 56s · ↓ 31.9k tokens)",
       "Update available! Run: mise upgrade claude",
       "❯",
       "bypass permissions on (shift+tab to cycle)",
     ].join("\n"),
   );
-  assert.equal(claude.blocks.some(b => b.kind === "prompt" && b.text === "run check"), true);
-  assert.equal(claude.blocks.some(b => b.kind === "tool" && b.tone === "good"), true);
-  assert.equal(claude.blocks.some(b => b.kind === "status" && /Cooked for 1m 44s/.test(b.text)), true);
-  assert.equal(claude.blocks.some(b => "text" in b && /bypass permissions|Update available/i.test(b.text)), false);
-
-  const agy = parseTranscript(
-    "antigravity",
-    [
-      "> clean up sidebar",
-      "▸ Thought for 3s (ctrl+o to expand)",
-      "● Edited layout.rs",
-      "● Running (cargo test) (ctrl+o to expand)",
-      "  └ ✓ Build ok",
-      "• First item in ~/Work/a and ~/Work/b",
-      "  • Nested item",
-      "⠙ Running land gate",
-      "accept-edits · Gemini 2.5 Pro",
-      "? for shortcuts",
-    ].join("\n"),
-  );
-  assert.equal(agy.liveStatus, "Running land gate");
-  assert.equal(agy.blocks.some(b => b.kind === "prompt"), true);
-  assert.equal(agy.blocks.some(b => b.kind === "tool" && b.summary === "Thought for 3s"), true);
-  assert.equal(agy.blocks.some(b => b.kind === "tool" && b.summary === "Running (cargo test)"), true);
-  const bulletText = agy.blocks.find(b => b.kind === "text")?.text ?? "";
-  assert.match(bulletText, /^- First item in \\~\/Work\/a and \\~\/Work\/b\n {2}- Nested item$/);
-  assert.equal(agy.blocks.some(b => "text" in b && /accept-edits|for shortcuts/i.test(b.text)), false);
-
-  const claudeHc = parseTranscript(
-    "claude-code",
-    [
-      '<hc from="t79n checkout-worker">Landed review fixes cleanly. /Users/example/reports/checkout-worker.md</hc>',
-      "● Ready for next step.",
-    ].join("\n"),
-  );
-  const hcBlock = claudeHc.blocks.find(b => b.kind === "hc");
-  assert.deepEqual(hcBlock, {
+  assert.equal(claude.liveStatus, "Puttering · 4m 56s · 31.9k tok");
+  const prompt = claude.blocks.find(b => b.kind === "prompt");
+  assert.equal(prompt?.collapsible, true);
+  const hc = claude.blocks.find(b => b.kind === "hc");
+  assert.deepEqual(hc, {
     kind: "hc",
     fromId: "t79n",
     fromName: "checkout-worker",
     body: "Landed review fixes cleanly.",
     paths: ["/Users/example/reports/checkout-worker.md"],
     tone: "good",
+    badge: "done",
   });
+  const table = claude.blocks.find(b => b.kind === "table");
+  assert.deepEqual(table?.rows, [["Metric", "Count"], ["Pass", "14"]]);
+  const burstItems = claude.blocks.flatMap(b => (b.kind === "burst" ? b.items : []));
+  assert.equal(burstItems.some(it => it.kind === "edit" && it.op === "Wrote" && it.added === 8), true);
+  assert.equal(burstItems.some(it => it.kind === "thought" && it.label === "Worked 1m 44s"), true);
+});
+
+test("transcript-port parses Antigravity live steps, 2 tasks badge, queued lines, and OpenCode box diffs", () => {
+  const agy = parseTranscript(
+    "antigravity",
+    [
+      "> clean up sidebar",
+      "○ Thought for 3s (checking layout)",
+      "● Edited 1 file (layout.rs)",
+      "● Ran (cargo test) failed",
+      "○ Running (cargo build) (ctrl+o to expand)",
+      "• First item in ~/Work/a",
+      "  • Nested item",
+      "⠙ 2/4 steps · Running land gate... 14s",
+      "  ⎿  ✓ Build",
+      "     ● Run gate",
+      "     ○ Deploy",
+      '▸ "also run lint" (alt+m to send immediately)',
+      "  ● [16:30:33] lx-video record running",
+      "  ● [16:26:08] lx sim release running",
+      "accept-edits · Gemini 4 Neon · xhigh · 2 task(s)",
+    ].join("\n"),
+  );
+  assert.equal(agy.liveProgress?.bgCount, 2);
+  assert.equal(agy.liveProgress?.steps.length, 3);
+  assert.equal(agy.liveStatus, "[2] 2/4 steps · Running land gate… · 14s");
+  assert.deepEqual(agy.queued, [{ source: "user", text: "also run lint", shortcut: "alt+m" }]);
+  const burst = agy.blocks.find(b => b.kind === "burst");
+  assert.equal(burst?.items.some(it => it.kind === "cmd" && it.tone === "red"), true);
+  assert.equal(burst?.items.some(it => it.kind === "running"), true);
+  const list = agy.blocks.find(b => b.kind === "list");
+  assert.equal(list?.items.length, 2);
+  assert.equal(list?.items[1]?.depth, 1);
 
   const oc = parseTranscript(
     "opencode",
     [
       "│ > inspect router │",
       "│ ▸ Read src/router.ts │",
+      "│ - return a; │",
+      "│ + return b; │",
       "│ Router looks clean. │",
       "│ ctrl+p commands · tab switch agent │",
     ].join("\n"),
   );
   assert.equal(oc.blocks.some(b => b.kind === "prompt" && b.text === "inspect router"), true);
-  assert.equal(oc.blocks.some(b => b.kind === "tool"), true);
+  const ocBurst = oc.blocks.find(b => b.kind === "burst");
+  assert.equal(ocBurst?.items.some(it => it.kind === "edit" && it.diffLines.length === 2), true);
   assert.equal(oc.blocks.some(b => b.kind === "text" && b.text === "Router looks clean."), true);
-  assert.equal(oc.blocks.some(b => "text" in b && /ctrl\+p commands/i.test(b.text)), false);
 
   assert.equal(detectAgentAdapter(null, null, "bypass permissions on"), "claude-code");
   assert.equal(normalizeReaderMode("clean"), "clean");

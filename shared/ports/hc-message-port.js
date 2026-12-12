@@ -3,17 +3,34 @@
 
 const HC_OPEN_RE = /^(?:[❯>›]\s*)?<hc(?:\s+from=(?:"([^"]*)"|'([^']*)'|([^\s>]+)))?\s*>(.*)$/i;
 const HC_CLOSE_RE = /<\/hc>/i;
-const REPORT_PATH_RE = /(?:~|\/(?:home|Users)\/[^\s"'<>|]+|\/[^\s"'<>|]+\/reports)\/[^\s"'<>|]+\.(?:md|html|htm|png|pdf)\b/gi;
+const REPORT_PATH_RE = /(?:~|\/(?:home|Users)\/[^\s"'<>|]+|\/[^\s"'<>|]+\/reports)\/[^\s"'<>|]+\.(?:md|html|htm|png|pdf|csv)\b/gi;
+const LONG_HASH_RE = /\b([0-9a-f]{8})[0-9a-f]{32,56}\b/g;
+const HOME_PREFIX_RE = /\/(?:home|Users)\/[a-zA-Z0-9._-]+\//g;
+
+/**
+ * Shortens bare 40-64 char Git/SHA-256 hashes and home-dir prefixes for clean single-column reading.
+ * @param {string} text
+ * @returns {string}
+ */
+export function compactDisplayText(text) {
+  return String(text ?? "").replace(LONG_HASH_RE, "$1…").replace(HOME_PREFIX_RE, "~/");
+}
 
 /**
  * @param {string} text
- * @returns {"neutral" | "good" | "bad"}
+ * @returns {{ tone: "neutral" | "good" | "bad"; badge: "REJECT" | "blocked" | "done" | "question" | "" }}
  */
-function inferHcTone(text) {
+function inferHcToneAndBadge(text) {
   const s = text.toLowerCase();
-  if (/\b(?:blocked|failed|failure|error|rejected|crashed|panic|timed?\s*out)\b/.test(s)) return "bad";
-  if (/\b(?:done|landed|completed|passed|pass\b|deployed|green|merged|verified|ready)\b/.test(s)) return "good";
-  return "neutral";
+  if (/\breject(?:ed)?\b/.test(s)) return { tone: "bad", badge: "REJECT" };
+  if (/\b(?:blocked|failed|failure|error|crashed|panic|timed?\s*out)\b/.test(s)) {
+    return { tone: "bad", badge: "blocked" };
+  }
+  if (/\b(?:accept(?:ed)?|cleared|done|landed|completed|passed|pass\b|deployed|green|merged|verified|ready)\b/.test(s)) {
+    return { tone: "good", badge: "done" };
+  }
+  if (/\?\s*$/.test(text.trim())) return { tone: "neutral", badge: "question" };
+  return { tone: "neutral", badge: "" };
 }
 
 /**
@@ -51,7 +68,17 @@ function extractPathsAndBody(rawBody) {
     .replace(/\s*\|\s*$/g, "")
     .replace(/\s+/g, " ")
     .trim();
-  return { body: cleaned || rawBody.trim(), paths };
+  return { body: compactDisplayText(cleaned || rawBody.trim()), paths };
+}
+
+/**
+ * @param {string} line
+ * @returns {boolean}
+ */
+export function isLikelyHcOpeningLine(line) {
+  const trimmed = String(line ?? "").trim();
+  if (!HC_OPEN_RE.test(trimmed)) return false;
+  return /\bfrom=/i.test(trimmed) || HC_CLOSE_RE.test(trimmed) || /^(?:[❯>›]\s*)?<hc>\s*(?:t[a-z0-9]+\b|\S+\s+is\s+blocked)/i.test(trimmed);
 }
 
 /**
@@ -69,13 +96,15 @@ export function parseHcTag(raw) {
   const { fromId, fromName } = splitSender(fromAttr);
   const { body, paths } = extractPathsAndBody(inner);
   if (!body && paths.length === 0) return null;
+  const { tone, badge } = inferHcToneAndBadge(`${fromName} ${body}`);
   return {
     kind: "hc",
     fromId,
     fromName,
     body,
     paths,
-    tone: inferHcTone(`${fromName} ${body}`),
+    tone,
+    badge,
   };
 }
 
@@ -87,7 +116,7 @@ export function parseHcTag(raw) {
  */
 export function consumeHcMessage(lines, startIndex, maxSpan = 20) {
   const first = String(lines[startIndex] ?? "").trim();
-  if (!HC_OPEN_RE.test(first)) return null;
+  if (!isLikelyHcOpeningLine(first)) return null;
 
   let combined = first;
   let endIndex = startIndex;
@@ -96,16 +125,22 @@ export function consumeHcMessage(lines, startIndex, maxSpan = 20) {
     for (let i = startIndex + 1; i <= limit; i++) {
       const next = String(lines[i] ?? "").trim();
       if (!next) continue;
-      if (HC_OPEN_RE.test(next)) break;
+      if (isLikelyHcOpeningLine(next)) break;
       combined = `${combined} ${next}`;
       endIndex = i;
       if (HC_CLOSE_RE.test(next)) break;
     }
   }
 
+  let isQueued = false;
+  if (endIndex + 1 < lines.length && /\bctrl\+enter\s+to\s+send\s+now\b/i.test(String(lines[endIndex + 1] ?? ""))) {
+    isQueued = true;
+    endIndex += 1;
+  }
+
   const message = parseHcTag(combined);
   if (!message) return null;
-  return { message, endIndex };
+  return { message, endIndex, isQueued };
 }
 
 export const DefaultHcMessageAdapter = {

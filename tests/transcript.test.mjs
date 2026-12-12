@@ -6,6 +6,7 @@ import {
   isInteractiveNonAgentProgram,
   normalizeReaderMode,
   parseTranscript,
+  resolveComposerFocusAction,
   resolveDesktopView,
   resolveFocusedTerminalTarget,
   stripAnsi,
@@ -250,4 +251,24 @@ test("clean-reader helpers read stack active child and persisted mode preference
   assert.equal(readPreferredMode({ reader: { default_mode: "clean" } }), "clean");
   assert.equal(readPreferredMode(null), "tty");
   delete globalThis.__herdrHost;
+});
+
+test("resolveComposerFocusAction focuses on entering reader, tab switches, or window resume without stealing focus when idle", () => {
+  const idle = { active: false, terminal: null, windowActive: true, focusSeq: 0 };
+  const inReaderT1 = { active: true, terminal: "t1", windowActive: true, focusSeq: 1 };
+  const inReaderT2 = { active: true, terminal: "t2", windowActive: true, focusSeq: 1 };
+  const unfocusedWin = { active: true, terminal: "t2", windowActive: false, focusSeq: 1 };
+
+  // Entering Clean Reader -> focus composer immediately
+  assert.equal(resolveComposerFocusAction(idle, inReaderT1), "focus");
+  // Steady state (same terminal, active window) -> do NOT steal focus from overlays or text selection
+  assert.equal(resolveComposerFocusAction(inReaderT1, inReaderT1), "none");
+  // Switching tab/space while in Clean Reader -> re-focus composer for immediate typing/voice-to-text
+  assert.equal(resolveComposerFocusAction(inReaderT1, inReaderT2), "focus");
+  // Window loses focus -> no-op; window regains focus -> focus composer again
+  assert.equal(resolveComposerFocusAction(inReaderT2, unfocusedWin), "none");
+  assert.equal(resolveComposerFocusAction(unfocusedWin, inReaderT2), "focus");
+  // Leaving Clean Reader (switching to Raw TTY or split pane) -> blur composer so TTY receives keys
+  assert.equal(resolveComposerFocusAction(inReaderT2, idle), "blur");
+  assert.equal(resolveComposerFocusAction(idle, idle), "none");
 });

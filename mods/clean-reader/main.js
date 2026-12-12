@@ -12,6 +12,7 @@ import {
   formatMarkdownWithEntities,
   normalizeReaderMode,
   parseTranscript,
+  resolveComposerFocusAction,
   resolveDesktopView,
   resolveFocusedTerminalTarget,
   splitActionVerb,
@@ -19,6 +20,7 @@ import {
 } from "./ports/transcript-port.js";
 
 const SHARED_MODE_KEY = "clean_reader.mode";
+const SHARED_FOCUS_SEQ_KEY = "clean_reader.focus_seq";
 const STORAGE_MODE_KEY = "herdr_mods.clean_reader.mode";
 const MAIN_STACK_ID = "main-stack";
 
@@ -66,6 +68,8 @@ export default class CleanReader extends View {
     this.parsed = { adapter: "generic", blocks: [], liveProgress: null, liveStatus: null, queued: [], needsAttention: null };
     this.expandedKeys = new Set();
     this.error = null;
+    this.inputFocused = false;
+    this.focusState = { active: false, terminal: null, windowActive: false, focusSeq: 0 };
     this.handle = cx.focus_handle();
 
     const part = props()?.part ?? "view";
@@ -73,6 +77,8 @@ export default class CleanReader extends View {
       this.scroll = ScrollHandle.new();
       this.input = InputState.new({ placeholder: "Reply or queue…" });
       this.input.on("change", (_e, cx) => cx.notify());
+      this.input.on("focus", (_e, cx) => { this.inputFocused = true; cx.notify(); });
+      this.input.on("blur", (_e, cx) => { this.inputFocused = false; cx.notify(); });
       this.input.on("submit", (_e, cx) => this.sendReply(cx));
     }
 
@@ -104,15 +110,16 @@ export default class CleanReader extends View {
       while (this.alive) {
         const cmd = await nextCommand();
         if (!this.alive) break;
-        if (cmd === "focus") this.input?.focus();
+        if (cmd === "focus") this.focusComposer(cx);
       }
     });
 
     cx.timer.every(250, cx => {
       if (!this.alive || window()?.visible === false) return;
-      if (activeMainStackChild(layout()) !== "reader") return;
+      const isActive = activeMainStackChild(layout()) === "reader";
       const target = this.currentTarget();
-      if (!target.terminal) return;
+      this.syncComposerFocus(isActive, target.terminal, cx);
+      if (!isActive || !target.terminal) return;
       const interval = target.status === "working"
         ? (this.config?.reader?.poll_working_ms ?? 500)
         : (this.config?.reader?.poll_idle_ms ?? 2000);
@@ -126,6 +133,35 @@ export default class CleanReader extends View {
   close() {
     this.alive = false;
     this.input?.release();
+  }
+
+  focusComposer(cx) {
+    if (!this.alive || !this.input) return;
+    this.input.focus();
+    // Re-assert once after GPUI settles click/tab-switch focus handoff.
+    cx.timer.after(60, () => {
+      if (!this.alive || !this.input) return;
+      if (activeMainStackChild(layout()) === "reader" && window()?.active !== false) {
+        this.input.focus();
+      }
+    });
+  }
+
+  syncComposerFocus(isActive, terminal, cx) {
+    if (checking() || !this.input) return;
+    const next = {
+      active: Boolean(isActive),
+      terminal: terminal ?? null,
+      windowActive: window()?.active !== false,
+      focusSeq: Number(shared(SHARED_FOCUS_SEQ_KEY) ?? 0),
+    };
+    const action = resolveComposerFocusAction(this.focusState, next);
+    this.focusState = next;
+    if (action === "focus") {
+      this.focusComposer(cx);
+    } else if (action === "blur") {
+      this.input.blur();
+    }
   }
 
   currentTarget() {
@@ -149,6 +185,9 @@ export default class CleanReader extends View {
       this.lastRequestedChild = routed.stackChild;
       run("layout.select", { stack: MAIN_STACK_ID, child: routed.stackChild });
     }
+    if (routed.stackChild === "reader") {
+      setShared(SHARED_FOCUS_SEQ_KEY, Number(shared(SHARED_FOCUS_SEQ_KEY) ?? 0) + 1);
+    }
     cx.notify();
   }
 
@@ -163,6 +202,9 @@ export default class CleanReader extends View {
     cx.spawn(async () => {
       if (!this.alive) return;
       run("layout.select", { stack: MAIN_STACK_ID, child: routed.stackChild });
+      if (routed.stackChild === "reader") {
+        setShared(SHARED_FOCUS_SEQ_KEY, Number(shared(SHARED_FOCUS_SEQ_KEY) ?? 0) + 1);
+      }
     });
   }
 
@@ -240,6 +282,7 @@ export default class CleanReader extends View {
         if (!this.alive) return;
         if (res.code === 0) {
           this.input.set_value("");
+          this.focusComposer(cx);
           this.lastPollAt = 0;
           this.refresh(cx, target);
         } else {
@@ -312,9 +355,9 @@ export default class CleanReader extends View {
     const base = Number.isFinite(raw) && raw >= 10 && raw <= 28 ? raw : 14;
     return {
       prose: base,
-      mono: Math.max(12.5, base - 0.5),
-      meta: Math.max(12, base - 1.5),
-      dot: Math.max(10.5, base - 3),
+      mono: base,
+      meta: Math.max(12.5, base - 1),
+      dot: Math.max(11, base - 2.5),
     };
   }
 
@@ -621,11 +664,14 @@ export default class CleanReader extends View {
   renderView(t, cx) {
     const target = this.currentTarget();
     const isActive = activeMainStackChild(layout()) === "reader";
-    if (!checking() && isActive && target.terminal && target.terminal !== this.lastTerminal && !this.loading) {
-      this.refresh(cx, target);
+    if (!checking()) {
+      this.syncComposerFocus(isActive, target.terminal, cx);
+      if (isActive && target.terminal && target.terminal !== this.lastTerminal && !this.loading) {
+        this.refresh(cx, target);
+      }
     }
 
-    const monoFont = settings()?.font_family ?? null;
+    const monoFont = settings()?.font_family ?? "JetBrains Mono";
     const sz = this.fontScale();
     const statusDotColor = target.status === "working"
       ? t.working
@@ -644,7 +690,14 @@ export default class CleanReader extends View {
 
     return v_flex()
       .id("clean-reader-view").track_focus(this.handle).size_full().min_h(0)
-      .bg(t.background).text_color(t.foreground)
+      .bg(t.background).text_color(t.foreground).font_family(monoFont)
+      .on_key_down((e, cx) => {
+        if (!isActive || this.inputFocused) return;
+        const k = String(e?.key ?? "");
+        const mod = Boolean(e?.modifiers?.control || e?.modifiers?.platform || e?.modifiers?.alt);
+        if (!mod && k.length === 1) this.input?.focus();
+        else if ((e?.modifiers?.control || e?.modifiers?.platform) && k.toLowerCase() === "v") this.input?.focus();
+      })
       .child(
         h_flex().id("rd-header").h(32).w_full().flex_none().px(16).gap(8).items_center().justify_between()
           .border_b(1).border_color(t.border)
@@ -666,7 +719,7 @@ export default class CleanReader extends View {
       .child(
         v_flex()
           .id("rd-scroll").flex_1().min_h(0).w_full().overflow_y_scrollbar().track_scroll(this.scroll)
-          .px(20).py(14).gap(10)
+          .px(20).py(14).gap(10).font_family(monoFont)
           .when(this.parsed.blocks.length === 0, el => el.child(
             div().py(12).text_size(sz.prose).text_color(t.dim).child(
               target.terminal ? "Reading terminal output…" : "Select an agent tab to view.",
@@ -684,8 +737,9 @@ export default class CleanReader extends View {
           .border_t(1).border_color(t.border).bg(t.background)
           .child(
             div().flex_1().min_w(0).child(
-              Input.new(this.input).h(36).px(10).rounded(6).border_1().border_color(t.input)
-                .bg(t.surface).text_size(sz.prose).text_color(t.foreground),
+              Input.new(this.input).h(36).px(10).rounded(6).border_1()
+                .border_color(this.inputFocused ? t.accent : t.input)
+                .bg(t.surface).font_family(monoFont).text_size(sz.prose).text_color(t.foreground),
             ),
           )
           .child(

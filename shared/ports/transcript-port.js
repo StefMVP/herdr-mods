@@ -284,6 +284,25 @@ export function resolveFocusedTerminalTarget(focusedState, spacesList, panesList
 }
 
 /**
+ * Closed state machine deciding when Desktop Clean Reader should auto-focus or blur its composer Input.
+ * Fires only on state transitions so overlays/dialogs and drag-to-select never lose focus.
+ * @param {{ active: boolean; terminal: string | null; windowActive: boolean; focusSeq: number }} prev
+ * @param {{ active: boolean; terminal: string | null; windowActive: boolean; focusSeq: number }} next
+ * @returns {"focus" | "blur" | "none"}
+ */
+export function resolveComposerFocusAction(prev, next) {
+  if (!next.active) {
+    return prev.active ? "blur" : "none";
+  }
+  if (!next.windowActive) return "none";
+  if (!prev.active) return "focus";
+  if (next.focusSeq !== prev.focusSeq) return "focus";
+  if (next.terminal && next.terminal !== prev.terminal) return "focus";
+  if (!prev.windowActive && next.windowActive) return "focus";
+  return "none";
+}
+
+/**
  * Closed state router deciding whether main-stack should display Raw TTY ("main") or Clean Reader ("reader").
  * @param {ReaderViewMode} preferredMode
  * @param {ReturnType<typeof resolveFocusedTerminalTarget>} target

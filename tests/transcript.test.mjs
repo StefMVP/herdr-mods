@@ -131,6 +131,23 @@ test("transcript-port parses Codex, Claude Code, Antigravity, and OpenCode witho
   assert.match(bulletText, /^- First item in \\~\/Work\/a and \\~\/Work\/b\n {2}- Nested item$/);
   assert.equal(agy.blocks.some(b => "text" in b && /accept-edits|for shortcuts/i.test(b.text)), false);
 
+  const claudeHc = parseTranscript(
+    "claude-code",
+    [
+      '<hc from="t79n gd-twin-look">Landed review fixes cleanly. /home/user/.local/share/herdr-lead/gd-twin/reports/gd-twin-look.md</hc>',
+      "● Ready for next step.",
+    ].join("\n"),
+  );
+  const hcBlock = claudeHc.blocks.find(b => b.kind === "hc");
+  assert.deepEqual(hcBlock, {
+    kind: "hc",
+    fromId: "t79n",
+    fromName: "gd-twin-look",
+    body: "Landed review fixes cleanly.",
+    paths: ["/home/user/.local/share/herdr-lead/gd-twin/reports/gd-twin-look.md"],
+    tone: "good",
+  });
+
   const oc = parseTranscript(
     "opencode",
     [

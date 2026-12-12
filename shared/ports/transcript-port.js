@@ -1,5 +1,6 @@
 // @ts-check
 // Pure Ports & Adapters for desktop Clean Reader transcript parsing and view routing.
+import { consumeHcMessage } from "./hc-message-port.js";
 
 /** @typedef {"tty" | "clean"} ReaderViewMode */
 /** @typedef {"codex" | "claude-code" | "antigravity" | "opencode" | "generic"} AgentAdapterId */
@@ -323,6 +324,13 @@ export const CodexTranscriptAdapter = {
       if (/^\[hc\]\s+only its screen:/i.test(t)) continue;
       if (/^\+\s*Show details$/i.test(t) || t === "⋮") continue;
 
+      const hc = consumeHcMessage(lines, i);
+      if (hc) {
+        blocks.push(hc.message);
+        i = hc.endIndex;
+        continue;
+      }
+
       const workMatch = t.match(/^[•●]\s*Working\b(.*)$/i);
       if (workMatch) {
         let combined = `Working${workMatch[1] ?? ""}`;
@@ -478,6 +486,12 @@ export const ClaudeTranscriptAdapter = {
         blocks.push({ kind: "status", text, working: false });
         continue;
       }
+      const hc = consumeHcMessage(lines, i);
+      if (hc) {
+        blocks.push(hc.message);
+        i = hc.endIndex;
+        continue;
+      }
       const liveMatch = t.match(/^[✻✽✶✳]\s+(.+)$/);
       if (liveMatch) {
         liveStatus = liveMatch[1].replace(/[•·]?\s*esc to interrupt/gi, "").trim();
@@ -595,6 +609,13 @@ export const AgyTranscriptAdapter = {
         continue;
       }
 
+      const hc = consumeHcMessage(lines, i);
+      if (hc) {
+        blocks.push(hc.message);
+        i = hc.endIndex;
+        continue;
+      }
+
       const promptMatch = t.match(/^>\s+(.+)$/);
       if (promptMatch) {
         const parts = [promptMatch[1].trim()];
@@ -637,14 +658,14 @@ export const AgyTranscriptAdapter = {
 export const OpenCodeTranscriptAdapter = {
   id: "opencode",
   parse(raw) {
-    const lines = stripAnsi(raw).split("\n");
+    const rawLines = stripAnsi(raw).split("\n");
+    const unwrappedLines = rawLines.map(l => l.replace(/^\s*[│┃]\s?/, "").replace(/\s?[│┃]\s*$/, ""));
     const blocks = [];
     let liveStatus = null;
     let inFence = false;
 
-    for (let i = 0; i < lines.length; i++) {
-      const rawLine = lines[i];
-      const unwrapped = rawLine.replace(/^\s*[│┃]\s?/, "").replace(/\s?[│┃]\s*$/, "");
+    for (let i = 0; i < unwrappedLines.length; i++) {
+      const unwrapped = unwrappedLines[i];
       const t = unwrapped.trim();
 
       if (t.startsWith("```")) {
@@ -676,6 +697,13 @@ export const OpenCodeTranscriptAdapter = {
         continue;
       }
 
+      const hc = consumeHcMessage(unwrappedLines, i);
+      if (hc) {
+        blocks.push(hc.message);
+        i = hc.endIndex;
+        continue;
+      }
+
       const promptMatch = t.match(/^[>❯]\s+(.+)$/);
       if (promptMatch) {
         blocks.push({ kind: "prompt", text: promptMatch[1].trim() });
@@ -694,7 +722,7 @@ export const OpenCodeTranscriptAdapter = {
         continue;
       }
 
-      if (i > 0 && !lines[i - 1].trim()) blocks.push({ kind: "text", text: normalizeMarkdownLine(unwrapped) });
+      if (i > 0 && !unwrappedLines[i - 1].trim()) blocks.push({ kind: "text", text: normalizeMarkdownLine(unwrapped) });
       else pushText(blocks, unwrapped);
     }
 
@@ -711,6 +739,12 @@ export const GenericTranscriptAdapter = {
       const line = lines[i];
       const t = line.trim();
       if (!t || isRuleLine(line) || /^\[hc\]\s+only its screen:/i.test(t)) continue;
+      const hc = consumeHcMessage(lines, i);
+      if (hc) {
+        blocks.push(hc.message);
+        i = hc.endIndex;
+        continue;
+      }
       if (DIFF_LINE.test(line)) {
         pushCode(blocks, line.trimEnd());
       } else if (i > 0 && !lines[i - 1].trim()) {

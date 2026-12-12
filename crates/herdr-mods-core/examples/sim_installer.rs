@@ -59,6 +59,7 @@ fn seed_repo(fs: &MemFsAdapter, repo: &Path, seed: u64) {
         "ports/bots-port.js",
         "ports/reports-port.js",
         "ports/signals-port.js",
+        "ports/hc-message-port.js",
         "ports/transcript-port.js",
     ] {
         fs.seed_file(

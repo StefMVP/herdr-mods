@@ -14,6 +14,7 @@ const SHARED_FILES = new Set([
   "ports/bots-port.js",
   "ports/reports-port.js",
   "ports/signals-port.js",
+  "ports/hc-message-port.js",
   "ports/transcript-port.js",
 ]);
 

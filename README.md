@@ -42,6 +42,7 @@ shared/
     bots-port.js            # bot state, space resolution, working counts, unread summary
     reports-port.js         # FolioHttpReportAdapter + FilesystemReportAdapter
     signals-port.js         # event-only FleetSignalAdapter + LandSignalAdapter
+    hc-message-port.js      # <hc from="..."> inter-agent message parser & report link extractor
     transcript-port.js      # Codex, Claude Code, Antigravity, OpenCode transcript parser & router
 ```
 

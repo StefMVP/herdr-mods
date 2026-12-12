@@ -308,6 +308,35 @@ export default class CleanReader extends View {
               .on_link_click((url, cx) => cx.spawn(() => openExternalTarget(url, exec, window()?.platform ?? "linux"))),
           );
 
+      case "hc": {
+        const borderColor = block.tone === "good" ? t.working : (block.tone === "bad" ? t.blocked : t.accent);
+        const fromLabel = block.fromId ? `${block.fromName} · ${block.fromId}` : block.fromName;
+        const paths = Array.isArray(block.paths) ? block.paths : [];
+        return v_flex()
+          .id(`rd-hc-${idx}`).w_full().px(12).py(8).gap(4).rounded(6)
+          .bg(t.surface).border_1().border_color(t.border).border_l(3).border_color(borderColor)
+          .child(div().text_size(11.5).font_semibold().text_color(borderColor).child(fromLabel))
+          .child(
+            TextView.markdown(`rd-hc-md-${idx}`, block.body)
+              .raw_html(false).selectable(true)
+              .text_size(12.5).text_color(t.foreground)
+              .on_link_click((url, cx) => cx.spawn(() => openExternalTarget(url, exec, window()?.platform ?? "linux"))),
+          )
+          .when(paths.length > 0, el => el.child(
+            h_flex().gap(6).flex_wrap().pt(2).children(paths.map((p, pIdx) => {
+              const name = p.split("/").pop() || p;
+              return div()
+                .id(`rd-hc-path-${idx}-${pIdx}`).px(7).py(2).rounded(5)
+                .bg(t.chrome).border_1().border_color(t.border)
+                .text_size(11.5).text_color(t.accent)
+                .role("button").tooltip(p)
+                .hover(s => s.bg(t.hover))
+                .on_click((_e, cx) => cx.spawn(() => openExternalTarget(p, exec, window()?.platform ?? "linux")))
+                .child(name);
+            })),
+          ));
+      }
+
       case "tool": {
         const expanded = this.expandedTools.has(idx);
         const dotColor = block.tone === "good" ? t.working : (block.tone === "bad" ? t.blocked : t.dim);

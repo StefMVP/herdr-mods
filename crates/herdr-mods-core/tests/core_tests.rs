@@ -286,8 +286,10 @@ fn os_fs_adapter_real_tempdir_roundtrip() {
         serde_json::from_slice(&minimal_bytes).expect("parse minimal layout");
     assert_eq!(minimal_val["toast"], "toast-muted");
     assert_eq!(minimal_val["link_handlers"], json!(["folio-links"]));
-    let mut show_cfg = LayoutConfig::default();
-    show_cfg.lone_pane_header = LonePaneHeaderMode::Show;
+    let show_cfg = LayoutConfig {
+        lone_pane_header: LonePaneHeaderMode::Show,
+        ..Default::default()
+    };
     let (patched_minimal, state) = patch_layout_json(&minimal_val, &show_cfg);
     assert_eq!(state, LayoutPatchState::NeedsPatch);
     assert_eq!(

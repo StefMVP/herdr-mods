@@ -156,7 +156,10 @@ fn main() -> ExitCode {
     let _ = plan_sync(&fs, repo, app_home, &cfg).expect("plan");
     let _ = inspect_status(&fs, repo, app_home, &cfg).expect("inspect");
     if fs.write_count() != 0 || fs.snapshot() != before_snap {
-        return fail_invariant("dry_run_no_mutation", "plan_sync or inspect_status mutated state");
+        return fail_invariant(
+            "dry_run_no_mutation",
+            "plan_sync or inspect_status mutated state",
+        );
     }
 
     // Invariant 2: fault mid-sync then restart converges cleanly
@@ -165,7 +168,10 @@ fn main() -> ExitCode {
     let checker = InMemoryChecker::passing();
     let fault_res = apply_sync(&fs, &checker, repo, app_home, &cfg, true);
     if fault_res.is_ok() {
-        return fail_invariant("fault_recovery_converges", "expected injected fault to fail sync");
+        return fail_invariant(
+            "fault_recovery_converges",
+            "expected injected fault to fail sync",
+        );
     }
     emit_event("fault_injected", json!({ "write": fault_at }));
 
@@ -180,24 +186,44 @@ fn main() -> ExitCode {
 
     // Invariant 3: stale files removed, generated files preserved
     if fs.is_file(&stale_path) {
-        return fail_invariant("stale_files_removed_generated_preserved", "stale file survived sync");
+        return fail_invariant(
+            "stale_files_removed_generated_preserved",
+            "stale file survived sync",
+        );
     }
     if !fs.is_file(&gen_path) {
-        return fail_invariant("stale_files_removed_generated_preserved", "generated gpui-kit.d.ts was deleted");
+        return fail_invariant(
+            "stale_files_removed_generated_preserved",
+            "generated gpui-kit.d.ts was deleted",
+        );
     }
 
     // Invariant 4: layout patch preserves unrelated fields and is idempotent
     let layout_bytes = fs.read_bytes(&layout_path).expect("read patched layout");
-    let layout_val: serde_json::Value = serde_json::from_slice(&layout_bytes).expect("parse layout");
+    let layout_val: serde_json::Value =
+        serde_json::from_slice(&layout_bytes).expect("parse layout");
     if layout_val["custom_meta"] != format!("seed-{seed}") {
-        return fail_invariant("layout_patch_idempotent_and_non_destructive", "custom_meta lost");
+        return fail_invariant(
+            "layout_patch_idempotent_and_non_destructive",
+            "custom_meta lost",
+        );
     }
-    if layout_val.get("options").and_then(|o| o.get("agents_panel")).is_none() {
-        return fail_invariant("layout_patch_idempotent_and_non_destructive", "agents_panel option missing");
+    if layout_val
+        .get("options")
+        .and_then(|o| o.get("agents_panel"))
+        .is_none()
+    {
+        return fail_invariant(
+            "layout_patch_idempotent_and_non_destructive",
+            "agents_panel option missing",
+        );
     }
     let (re_patched, re_state) = patch_layout_json(&layout_val, &cfg.layout);
     if re_state != LayoutPatchState::AlreadyMatches || re_patched != layout_val {
-        return fail_invariant("layout_patch_idempotent_and_non_destructive", "layout patch not idempotent");
+        return fail_invariant(
+            "layout_patch_idempotent_and_non_destructive",
+            "layout patch not idempotent",
+        );
     }
 
     // Invariant 5: second apply is a pure no-op
@@ -209,9 +235,15 @@ fn main() -> ExitCode {
         .filter(|op| !matches!(op, InstallOp::Skip { .. }))
         .count();
     if fs.write_count() != 0 || non_skip != 0 {
-        return fail_invariant("idempotent_converged_sync", "second apply performed mutations");
+        return fail_invariant(
+            "idempotent_converged_sync",
+            "second apply performed mutations",
+        );
     }
 
-    emit_event("pass", json!({ "seed": seed, "ops": recovered.applied_ops.len() }));
+    emit_event(
+        "pass",
+        json!({ "seed": seed, "ops": recovered.applied_ops.len() }),
+    );
     ExitCode::SUCCESS
 }

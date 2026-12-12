@@ -10,7 +10,10 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
 #[derive(Debug, Parser)]
-#[command(name = "herdr-mods", about = "Manage, sync, and verify Herdr desktop mods")]
+#[command(
+    name = "herdr-mods",
+    about = "Manage, sync, and verify Herdr desktop mods"
+)]
 struct Cli {
     #[command(subcommand)]
     command: Commands,
@@ -229,7 +232,8 @@ fn run() -> Result<ExitCode, String> {
             let app_home = resolve_app_home(app_home);
             let cfg_path = resolve_config_path(config);
             let cfg = load_config(&fs, &cfg_path).map_err(|e| e.to_string())?;
-            let report = inspect_status(&fs, &repo_dir, &app_home, &cfg).map_err(|e| e.to_string())?;
+            let report =
+                inspect_status(&fs, &repo_dir, &app_home, &cfg).map_err(|e| e.to_string())?;
             if json {
                 println!(
                     "{}",
@@ -274,7 +278,10 @@ fn run() -> Result<ExitCode, String> {
                         "report": res.report,
                         "pruned_view_entries": pruned,
                     });
-                    println!("{}", serde_json::to_string_pretty(&payload).unwrap_or_default());
+                    println!(
+                        "{}",
+                        serde_json::to_string_pretty(&payload).unwrap_or_default()
+                    );
                 } else {
                     print_status(&res.report);
                     if pruned > 0 {
@@ -283,7 +290,9 @@ fn run() -> Result<ExitCode, String> {
                     for c in &res.checks {
                         match &c.status {
                             CheckStatus::Passed => println!("  check/{}: passed", c.name),
-                            CheckStatus::SkippedNoApp => println!("  check/{}: skipped (herdr-app not found)", c.name),
+                            CheckStatus::SkippedNoApp => {
+                                println!("  check/{}: skipped (herdr-app not found)", c.name)
+                            }
                             CheckStatus::Failed { code, detail } => {
                                 eprintln!("  check/{}: failed (code {code}): {detail}", c.name);
                             }
@@ -310,7 +319,10 @@ fn run() -> Result<ExitCode, String> {
                         "report": report,
                         "prunable_view_entries": pruned,
                     });
-                    println!("{}", serde_json::to_string_pretty(&payload).unwrap_or_default());
+                    println!(
+                        "{}",
+                        serde_json::to_string_pretty(&payload).unwrap_or_default()
+                    );
                 } else {
                     print_status(&report);
                     if pruned > 0 {

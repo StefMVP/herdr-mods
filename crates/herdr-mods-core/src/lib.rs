@@ -13,7 +13,9 @@ pub use config::{
 };
 pub use error::CoreError;
 pub use layout::patch_layout_json;
-pub use ports::{CliHerdrChecker, FsPort, HerdrCheckerPort, InMemoryChecker, MemFsAdapter, OsFsAdapter};
+pub use ports::{
+    CliHerdrChecker, FsPort, HerdrCheckerPort, InMemoryChecker, MemFsAdapter, OsFsAdapter,
+};
 pub use state::{
     ActivityReadMode, AgentsPanelMode, CheckStatus, InstallOp, LayoutPatchState, ModSyncState,
     SharedParityState, ToastMode,

@@ -33,7 +33,10 @@ pub fn patch_layout_json(value: &Value, cfg: &LayoutConfig) -> (Value, LayoutPat
     // 1. Toast mode
     match cfg.toast_mode {
         ToastMode::Muted => {
-            root.insert("toast".to_string(), Value::String("toast-muted".to_string()));
+            root.insert(
+                "toast".to_string(),
+                Value::String("toast-muted".to_string()),
+            );
         }
         ToastMode::Default => {
             if root.get("toast").and_then(Value::as_str) == Some("toast-muted") {

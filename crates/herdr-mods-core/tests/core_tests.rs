@@ -59,7 +59,10 @@ fn config_roundtrip_and_effective_mods() {
     assert!(mods_collapsible.contains(&"agents-collapsible".to_string()));
 
     let rt = runtime_config_json(&parsed);
-    assert_eq!(rt["spaces_working"]["activity_read_mode"], "in_process_then_hc");
+    assert_eq!(
+        rt["spaces_working"]["activity_read_mode"],
+        "in_process_then_hc"
+    );
     assert_eq!(rt["space_create"]["quick_folders"][0]["label"], "Work");
 }
 
@@ -115,7 +118,11 @@ fn layout_patch_idempotent_and_preserves_fields() {
     assert_eq!(state3, LayoutPatchState::NeedsPatch);
     assert!(restored.get("toast").is_none());
     assert_eq!(restored["options"]["agents_panel"]["default"], true);
-    assert!(restored["children"][0]["children"][1].get("hidden").is_none());
+    assert!(
+        restored["children"][0]["children"][1]
+            .get("hidden")
+            .is_none()
+    );
     assert_eq!(restored["link_handlers"], json!(["custom-handler"]));
 }
 
@@ -181,7 +188,11 @@ fn sync_lifecycle_drift_stale_cleanup_and_fault_recovery() {
     fs.reset_write_count();
     let plan = plan_sync(&fs, repo, app_home, &cfg).expect("plan");
     assert_eq!(fs.write_count(), 0);
-    assert!(plan.operations.iter().any(|op| matches!(op, InstallOp::RemoveFile { .. })));
+    assert!(
+        plan.operations
+            .iter()
+            .any(|op| matches!(op, InstallOp::RemoveFile { .. }))
+    );
 
     // Inject fault on write #3, verify error, then recover
     fs.set_fail_on_write(Some(3));
@@ -192,7 +203,12 @@ fn sync_lifecycle_drift_stale_cleanup_and_fault_recovery() {
     fs.set_fail_on_write(None);
     let res = apply_sync(&fs, &checker, repo, app_home, &cfg, true).expect("apply recovery");
     assert!(res.report.all_in_sync);
-    assert!(res.report.shared.iter().all(|s| s.state == SharedParityState::InSync));
+    assert!(
+        res.report
+            .shared
+            .iter()
+            .all(|s| s.state == SharedParityState::InSync)
+    );
     assert!(fs.is_file(&app_home.join("mods").join(RUNTIME_CONFIG_FILENAME)));
     assert!(fs.is_file(&app_home.join("mods/toast-muted/gpui-kit.d.ts")));
     assert!(!fs.is_file(&app_home.join("mods/toast-muted/stale-extra.js")));
@@ -201,7 +217,11 @@ fn sync_lifecycle_drift_stale_cleanup_and_fault_recovery() {
     fs.reset_write_count();
     let res2 = apply_sync(&fs, &checker, repo, app_home, &cfg, false).expect("second apply");
     assert_eq!(fs.write_count(), 0);
-    assert!(res2.applied_ops.iter().all(|op| matches!(op, InstallOp::Skip { .. })));
+    assert!(
+        res2.applied_ops
+            .iter()
+            .all(|op| matches!(op, InstallOp::Skip { .. }))
+    );
 }
 
 #[test]
@@ -209,11 +229,17 @@ fn os_fs_adapter_real_tempdir_roundtrip() {
     let dir = tempfile::tempdir().expect("tempdir");
     let fs = OsFsAdapter;
     let cfg_path = dir.path().join("config.toml");
-    assert_eq!(load_config(&fs, &cfg_path).expect("missing default"), HerdrModsConfig::default());
+    assert_eq!(
+        load_config(&fs, &cfg_path).expect("missing default"),
+        HerdrModsConfig::default()
+    );
 
     fs.write_atomic(&cfg_path, default_config_toml().as_bytes())
         .expect("write config");
-    assert_eq!(load_config(&fs, &cfg_path).expect("loaded config"), HerdrModsConfig::default());
+    assert_eq!(
+        load_config(&fs, &cfg_path).expect("loaded config"),
+        HerdrModsConfig::default()
+    );
 
     let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let staging = tempfile::tempdir().expect("staging");

@@ -51,10 +51,7 @@ impl FsPort for OsFsAdapter {
                 detail: e.to_string(),
             })?;
         }
-        let file_name = path
-            .file_name()
-            .and_then(|n| n.to_str())
-            .unwrap_or("file");
+        let file_name = path.file_name().and_then(|n| n.to_str()).unwrap_or("file");
         let tmp = path.with_file_name(format!(".{file_name}.{}.tmp", std::process::id()));
         fs::write(&tmp, bytes).map_err(|e| CoreError::Io {
             path: tmp.clone(),
@@ -195,7 +192,10 @@ impl FsPort for MemFsAdapter {
         if guard.fail_on_write == Some(guard.write_count) {
             return Err(CoreError::InjectedFault {
                 path: path.to_path_buf(),
-                detail: format!("simulated atomic write failure on write #{}", guard.write_count),
+                detail: format!(
+                    "simulated atomic write failure on write #{}",
+                    guard.write_count
+                ),
             });
         }
         let mut cur = path.parent();
@@ -268,7 +268,11 @@ impl Default for CliHerdrChecker {
 
 impl HerdrCheckerPort for CliHerdrChecker {
     fn check_mod(&self, mod_dir: &Path) -> CheckStatus {
-        match Command::new(&self.binary).arg("check").arg(mod_dir).output() {
+        match Command::new(&self.binary)
+            .arg("check")
+            .arg(mod_dir)
+            .output()
+        {
             Ok(out) if out.status.success() => CheckStatus::Passed,
             Ok(out) => {
                 let stderr = String::from_utf8_lossy(&out.stderr).trim().to_string();

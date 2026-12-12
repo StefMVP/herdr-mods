@@ -27,7 +27,11 @@ fn cli_init_status_sync_and_idempotency() {
         .args(["init-config", "--config", cfg_path.to_str().unwrap()])
         .output()
         .expect("run init-config");
-    assert!(init.status.success(), "stderr: {}", String::from_utf8_lossy(&init.stderr));
+    assert!(
+        init.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&init.stderr)
+    );
     assert!(cfg_path.is_file());
 
     // Patch config to target custom.json
@@ -67,7 +71,11 @@ fn cli_init_status_sync_and_idempotency() {
         ])
         .output()
         .expect("run sync --apply");
-    assert!(apply.status.success(), "stderr: {}", String::from_utf8_lossy(&apply.stderr));
+    assert!(
+        apply.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&apply.stderr)
+    );
     let parsed: serde_json::Value = serde_json::from_slice(&apply.stdout).expect("valid json");
     assert_eq!(parsed["report"]["all_in_sync"], true);
 

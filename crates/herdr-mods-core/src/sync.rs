@@ -2,9 +2,7 @@ use crate::config::{HerdrModsConfig, effective_enabled_mods, runtime_config_json
 use crate::error::CoreError;
 use crate::layout::patch_layout_json;
 use crate::ports::{FsPort, HerdrCheckerPort};
-use crate::state::{
-    CheckStatus, InstallOp, LayoutPatchState, ModSyncState, SharedParityState,
-};
+use crate::state::{CheckStatus, InstallOp, LayoutPatchState, ModSyncState, SharedParityState};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
@@ -288,11 +286,12 @@ pub fn inspect_status(
                 extra_files.push(entry);
             }
         }
-        let state = if missing_files.is_empty() && drifted_files.is_empty() && extra_files.is_empty() {
-            ModSyncState::InSync
-        } else {
-            ModSyncState::Drifted
-        };
+        let state =
+            if missing_files.is_empty() && drifted_files.is_empty() && extra_files.is_empty() {
+                ModSyncState::InSync
+            } else {
+                ModSyncState::Drifted
+            };
         mods.push(ModStatusReport {
             name: mod_name.clone(),
             state,
@@ -353,7 +352,9 @@ pub fn plan_sync(
 
         if fs.is_dir(&target_dir) {
             for entry in fs.list_dir(&target_dir)? {
-                if !expected.contains_key(&entry) && !HERDR_GENERATED_FILES.contains(&entry.as_str()) {
+                if !expected.contains_key(&entry)
+                    && !HERDR_GENERATED_FILES.contains(&entry.as_str())
+                {
                     operations.push(InstallOp::RemoveFile {
                         path: target_dir.join(entry),
                     });

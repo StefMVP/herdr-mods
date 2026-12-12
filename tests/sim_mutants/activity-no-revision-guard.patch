@@ -1,0 +1,9 @@
+diff --git a/shared/activity.js b/shared/activity.js
+--- a/shared/activity.js
++++ b/shared/activity.js
+@@ -173,4 +173,4 @@
+ export function currentSample(target, sample, now) {
+-  return target?.live && target.watch && sample && sample.revision === target.revision &&
++  return target?.live && target.watch && sample &&
+     sample.started <= now && now - sample.started < SCREEN_MAX_AGE ? sample : null;
+ }

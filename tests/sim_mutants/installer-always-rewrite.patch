@@ -1,0 +1,15 @@
+diff --git a/crates/herdr-mods-core/src/sync.rs b/crates/herdr-mods-core/src/sync.rs
+--- a/crates/herdr-mods-core/src/sync.rs
++++ b/crates/herdr-mods-core/src/sync.rs
+@@ -421,9 +421,5 @@
+         for (filename, expected_bytes) in &expected {
+             let dest = target_dir.join(filename);
+-            if fs.is_file(&dest) && fs.read_bytes(&dest)? == *expected_bytes {
+-                applied_ops.push(InstallOp::Skip { path: dest });
+-            } else {
+-                fs.write_atomic(&dest, expected_bytes)?;
+-                applied_ops.push(InstallOp::WriteFile { path: dest });
+-            }
++            fs.write_atomic(&dest, expected_bytes)?;
++            applied_ops.push(InstallOp::WriteFile { path: dest });
+         }

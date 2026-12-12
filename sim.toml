@@ -1,0 +1,49 @@
+version = 1
+
+state_paths = [
+  "crates/herdr-mods-core/src/sync.rs",
+  "crates/herdr-mods-core/src/layout.rs",
+  "crates/herdr-mods-core/src/view.rs",
+  "shared/activity.js",
+  "shared/desktop-activity.js",
+  "mods/spaces-working/main.js",
+]
+
+[[target]]
+id = "sim_installer"
+cmd = ["cargo", "run", "--quiet", "--package", "herdr-mods-core", "--example", "sim_installer", "--", "--seed", "{seed}"]
+sources = [
+  "crates/herdr-mods-core/src/config.rs",
+  "crates/herdr-mods-core/src/layout.rs",
+  "crates/herdr-mods-core/src/ports.rs",
+  "crates/herdr-mods-core/src/state.rs",
+  "crates/herdr-mods-core/src/sync.rs",
+  "crates/herdr-mods-core/src/view.rs",
+  "crates/herdr-mods-core/examples/sim_installer.rs",
+]
+seeds = 5
+timeout = 120
+mutants = [
+  "tests/sim_mutants/installer-no-stale-removal.patch",
+  "tests/sim_mutants/installer-delete-generated.patch",
+  "tests/sim_mutants/installer-no-layout-patch.patch",
+  "tests/sim_mutants/installer-always-rewrite.patch",
+]
+
+[[target]]
+id = "herdr-space-activity"
+cmd = ["node", "--import", "./tests/herdr-loader.mjs", "tests/sim_space_activity.mjs", "--seed", "{seed}"]
+sources = [
+  "shared/activity.js",
+  "shared/desktop-activity.js",
+  "mods/spaces-working/main.js",
+  "tests/sim_space_activity.mjs",
+]
+seeds = 5
+timeout = 30
+mutants = [
+  "tests/sim_mutants/activity-no-age-guard.patch",
+  "tests/sim_mutants/activity-no-revision-guard.patch",
+  "tests/sim_mutants/activity-no-live-guard.patch",
+  "tests/sim_mutants/activity-no-publish-gate.patch",
+]

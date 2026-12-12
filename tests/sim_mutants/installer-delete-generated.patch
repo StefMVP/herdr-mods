@@ -1,0 +1,12 @@
+diff --git a/crates/herdr-mods-core/src/sync.rs b/crates/herdr-mods-core/src/sync.rs
+--- a/crates/herdr-mods-core/src/sync.rs
++++ b/crates/herdr-mods-core/src/sync.rs
+@@ -430,7 +430,7 @@
+         for entry in fs.list_dir(&target_dir)? {
+-            if !expected.contains_key(&entry) && !HERDR_GENERATED_FILES.contains(&entry.as_str()) {
++            if !expected.contains_key(&entry) {
+                 let stale = target_dir.join(entry);
+                 fs.remove_entry(&stale)?;
+                 applied_ops.push(InstallOp::RemoveFile { path: stale });
+             }
+         }

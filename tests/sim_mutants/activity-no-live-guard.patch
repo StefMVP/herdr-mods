@@ -1,0 +1,10 @@
+diff --git a/shared/activity.js b/shared/activity.js
+--- a/shared/activity.js
++++ b/shared/activity.js
+@@ -115,5 +115,5 @@
+ export function threadActivity(terminal, screen) {
+   const { live, agent, shown, reported, report, records } = terminal;
+-  if (!live) return { phase: "unavailable", forks: 0 };
++  if (!live && false) return { phase: "unavailable", forks: 0 };
+   const forks = Math.max(workingRecords(records), screen?.forks ?? 0);
+   if (!agent && !screen?.app) return { phase: "not-agent", forks };

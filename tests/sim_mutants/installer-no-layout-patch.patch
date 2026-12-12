@@ -1,0 +1,11 @@
+diff --git a/crates/herdr-mods-core/src/layout.rs b/crates/herdr-mods-core/src/layout.rs
+--- a/crates/herdr-mods-core/src/layout.rs
++++ b/crates/herdr-mods-core/src/layout.rs
+@@ -27,5 +27,7 @@
+ pub fn patch_layout_json(value: &Value, cfg: &LayoutConfig) -> (Value, LayoutPatchState) {
+     let mut patched = value.clone();
++    return (patched, LayoutPatchState::AlreadyMatches);
++    #[allow(unreachable_code)]
+     let Some(root) = patched.as_object_mut() else {
+         return (patched, LayoutPatchState::AlreadyMatches);
+     };

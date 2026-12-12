@@ -35,7 +35,7 @@ impl Rng {
     }
 }
 
-fn emit_event(kind: &str, detail: serde_json::Value) {
+fn emit_event(kind: &str, detail: &serde_json::Value) {
     println!("{}", json!({ "event": kind, "detail": detail }));
 }
 
@@ -80,6 +80,7 @@ fn seed_repo(fs: &MemFsAdapter, repo: &Path, seed: u64) {
     }
 }
 
+#[allow(clippy::too_many_lines)]
 fn main() -> ExitCode {
     let args: Vec<String> = env::args().collect();
     let mut seed: u64 = 1;
@@ -148,7 +149,7 @@ fn main() -> ExitCode {
     fs.seed_file(&stale_path, b"// stale\n".to_vec());
     fs.seed_file(&gen_path, b"// generated\n".to_vec());
 
-    emit_event("start", json!({ "seed": seed }));
+    emit_event("start", &json!({ "seed": seed }));
 
     // Invariant 1: dry run causes zero writes
     let before_snap = fs.snapshot();
@@ -173,7 +174,7 @@ fn main() -> ExitCode {
             "expected injected fault to fail sync",
         );
     }
-    emit_event("fault_injected", json!({ "write": fault_at }));
+    emit_event("fault_injected", &json!({ "write": fault_at }));
 
     fs.set_fail_on_write(None);
     let recovered = match apply_sync(&fs, &checker, repo, app_home, &cfg, true) {
@@ -243,7 +244,7 @@ fn main() -> ExitCode {
 
     emit_event(
         "pass",
-        json!({ "seed": seed, "ops": recovered.applied_ops.len() }),
+        &json!({ "seed": seed, "ops": recovered.applied_ops.len() }),
     );
     ExitCode::SUCCESS
 }

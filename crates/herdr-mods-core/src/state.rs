@@ -69,6 +69,7 @@ pub enum ModSyncState {
 #[serde(rename_all = "snake_case")]
 pub enum LayoutPatchState {
     AlreadyMatches,
+    NeedsInstall,
     NeedsPatch,
     LayoutMissing,
 }

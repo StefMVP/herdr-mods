@@ -265,6 +265,7 @@ fn inspect_shared(
 
 fn inspect_layout_status(
     fs: &dyn FsPort,
+    repo_dir: &Path,
     app_home: &Path,
     cfg: &HerdrModsConfig,
 ) -> Result<LayoutStatusReport, CoreError> {
@@ -276,9 +277,15 @@ fn inspect_layout_status(
     };
     let layout_path = app_home.join("layouts").join(target);
     if !fs.is_file(&layout_path) {
+        let bundled = repo_dir.join("layouts").join(target);
+        let state = if fs.is_file(&bundled) {
+            LayoutPatchState::NeedsInstall
+        } else {
+            LayoutPatchState::LayoutMissing
+        };
         return Ok(LayoutStatusReport {
             target: Some(target.clone()),
-            state: LayoutPatchState::LayoutMissing,
+            state,
         });
     }
     let bytes = fs.read_bytes(&layout_path)?;
@@ -367,7 +374,7 @@ pub fn inspect_status(
         });
     }
 
-    let layout = inspect_layout_status(fs, app_home, cfg)?;
+    let layout = inspect_layout_status(fs, repo_dir, app_home, cfg)?;
     let all_in_sync = runtime_config_state == ModSyncState::InSync
         && shared.iter().all(|s| s.state == SharedParityState::InSync)
         && mods.iter().all(|m| m.state == ModSyncState::InSync)
@@ -431,7 +438,7 @@ pub fn plan_sync(
         }
     }
 
-    // 3. Layout patch
+    // 3. Layout seed or patch
     if let Some(target) = cfg.layout.target.as_ref() {
         let layout_path = app_home.join("layouts").join(target);
         if fs.is_file(&layout_path) {
@@ -446,10 +453,14 @@ pub fn plan_sync(
                 LayoutPatchState::NeedsPatch => {
                     operations.push(InstallOp::PatchLayout { path: layout_path });
                 }
-                LayoutPatchState::AlreadyMatches | LayoutPatchState::LayoutMissing => {
+                LayoutPatchState::AlreadyMatches
+                | LayoutPatchState::NeedsInstall
+                | LayoutPatchState::LayoutMissing => {
                     operations.push(InstallOp::Skip { path: layout_path });
                 }
             }
+        } else if fs.is_file(&repo_dir.join("layouts").join(target)) {
+            operations.push(InstallOp::WriteFile { path: layout_path });
         }
     }
 
@@ -515,9 +526,10 @@ pub fn apply_sync(
         }
     }
 
-    // 3. Patch layout if configured and present
+    // 3. Seed bundled layout if missing, or patch existing layout
     if let Some(target) = cfg.layout.target.as_ref() {
-        let layout_path = app_home.join("layouts").join(target);
+        let layouts_dir = app_home.join("layouts");
+        let layout_path = layouts_dir.join(target);
         if fs.is_file(&layout_path) {
             let bytes = fs.read_bytes(&layout_path)?;
             let value: serde_json::Value =
@@ -533,9 +545,27 @@ pub fn apply_sync(
                     fs.write_atomic(&layout_path, out.as_bytes())?;
                     applied_ops.push(InstallOp::PatchLayout { path: layout_path });
                 }
-                LayoutPatchState::AlreadyMatches | LayoutPatchState::LayoutMissing => {
+                LayoutPatchState::AlreadyMatches
+                | LayoutPatchState::NeedsInstall
+                | LayoutPatchState::LayoutMissing => {
                     applied_ops.push(InstallOp::Skip { path: layout_path });
                 }
+            }
+        } else {
+            let bundled = repo_dir.join("layouts").join(target);
+            if fs.is_file(&bundled) {
+                let bytes = fs.read_bytes(&bundled)?;
+                let value: serde_json::Value =
+                    serde_json::from_slice(&bytes).map_err(|e| CoreError::JsonParse {
+                        path: bundled,
+                        detail: e.to_string(),
+                    })?;
+                let (patched, _) = patch_layout_json(&value, &cfg.layout);
+                let mut out = serde_json::to_string_pretty(&patched).unwrap_or_default();
+                out.push('\n');
+                fs.create_dir_all(&layouts_dir)?;
+                fs.write_atomic(&layout_path, out.as_bytes())?;
+                applied_ops.push(InstallOp::WriteFile { path: layout_path });
             }
         }
     }

@@ -1,0 +1,19 @@
+out_dir = ".."
+
+[[shots]]
+name = "minimal-tty"
+url = "minimal-tty.html"
+width = 960
+height = 600
+themes = ["light", "dark"]
+formats = ["webp"]
+wait_ms = 200
+
+[[shots]]
+name = "clean-reader"
+url = "clean-reader.html"
+width = 960
+height = 600
+themes = ["light", "dark"]
+formats = ["webp"]
+wait_ms = 200

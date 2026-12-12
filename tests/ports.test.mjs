@@ -77,7 +77,7 @@ test("reports-port normalizes, sorts by mtime desc, respects limit, and resolves
   assert.equal(items[1].age, "2m");
 
   const cfg = parseRuntimeConfig(JSON.stringify({
-    reports: { viewer_url: "http://127.0.0.1:7795/", limit: 2 },
+    reports: { api_url: "http://127.0.0.1:7795/api/reports", viewer_url: "http://127.0.0.1:7795/", limit: 2 },
   }));
   assert.equal(reportOpenTarget(items[0], cfg, "http"), "http://127.0.0.1:7795/sub%20dir/newest.html");
   assert.equal(
@@ -197,6 +197,8 @@ test("sidebar-flow pure visibility helpers honor runtime config and data presenc
   assert.equal(shouldShowBotsSection(cfg, [{ name: "ops" }]), true);
   assert.equal(shouldShowReportsSection(cfg, { kind: "empty" }), false);
   assert.equal(shouldShowReportsSection(cfg, { kind: "ready", source: "http", items: [{ id: "1" }] }), true);
-  assert.equal(primarySignalAlert(cfg, []), null);
-  assert.equal(primarySignalAlert(cfg, [{ kind: "gate_failed", label: "Gate failed", detail: "x" }])?.kind, "gate_failed");
+  const enabledSignalsCfg = parseRuntimeConfig(JSON.stringify({ signals: { enabled: true } }));
+  assert.equal(primarySignalAlert(cfg, [{ kind: "gate_failed", label: "Gate failed", detail: "x" }]), null);
+  assert.equal(primarySignalAlert(enabledSignalsCfg, []), null);
+  assert.equal(primarySignalAlert(enabledSignalsCfg, [{ kind: "gate_failed", label: "Gate failed", detail: "x" }])?.kind, "gate_failed");
 });

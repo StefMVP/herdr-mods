@@ -134,7 +134,7 @@ test("transcript-port parses Codex, Claude Code, Antigravity, and OpenCode witho
   const claudeHc = parseTranscript(
     "claude-code",
     [
-      '<hc from="t79n gd-twin-look">Landed review fixes cleanly. /home/user/.local/share/herdr-lead/gd-twin/reports/gd-twin-look.md</hc>',
+      '<hc from="t79n checkout-worker">Landed review fixes cleanly. /Users/example/reports/checkout-worker.md</hc>',
       "● Ready for next step.",
     ].join("\n"),
   );
@@ -142,9 +142,9 @@ test("transcript-port parses Codex, Claude Code, Antigravity, and OpenCode witho
   assert.deepEqual(hcBlock, {
     kind: "hc",
     fromId: "t79n",
-    fromName: "gd-twin-look",
+    fromName: "checkout-worker",
     body: "Landed review fixes cleanly.",
-    paths: ["/home/user/.local/share/herdr-lead/gd-twin/reports/gd-twin-look.md"],
+    paths: ["/Users/example/reports/checkout-worker.md"],
     tone: "good",
   });
 

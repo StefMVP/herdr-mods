@@ -46,7 +46,7 @@ test("runtime-config expands tilde and falls back safely on invalid JSON", () =>
 test("folio-links resolves matching local HTML/MD files and passes non-matching or remote links", () => {
   const cfg = parseRuntimeConfig(JSON.stringify({
     folio_links: {
-      folio_url: "http://127.0.0.1:4173",
+      folio_url: "http://127.0.0.1:7795",
       roots: ["~/Notes", "/tmp/reports"],
     },
   }));
@@ -56,14 +56,23 @@ test("folio-links resolves matching local HTML/MD files and passes non-matching 
     cfg,
     "/home/example",
   );
-  assert.deepEqual(hitMd, { action: "open", target: "http://127.0.0.1:4173/sub%20dir/guide.md" });
+  assert.deepEqual(hitMd, { action: "open", target: "http://127.0.0.1:7795/sub%20dir/guide.md" });
 
   const hitRel = resolveFolioLink(
     { link: { kind: "file", raw: "out/report.html", path: "out/report.html" }, source: { machine: null, cwd: "/tmp/reports" } },
     cfg,
     "/home/example",
   );
-  assert.deepEqual(hitRel, { action: "open", target: "http://127.0.0.1:4173/out/report.html" });
+  assert.deepEqual(hitRel, { action: "open", target: "http://127.0.0.1:7795/out/report.html" });
+
+  // Zero-server default opens matching local files directly without a stale port.
+  const localCfg = parseRuntimeConfig(null);
+  const hitLocal = resolveFolioLink(
+    { link: { kind: "file", raw: "summary.html", path: "/home/example/reports/summary.html" }, source: { machine: null, cwd: "/home/example" } },
+    localCfg,
+    "/home/example",
+  );
+  assert.deepEqual(hitLocal, { action: "open", target: "/home/example/reports/summary.html" });
 
   const missOutside = resolveFolioLink(
     { link: { kind: "file", raw: "/etc/readme.md", path: "/etc/readme.md" }, source: { machine: null, cwd: "/" } },

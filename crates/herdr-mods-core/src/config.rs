@@ -28,11 +28,11 @@ pub struct LayoutConfig {
 impl Default for LayoutConfig {
     fn default() -> Self {
         Self {
-            target: None,
+            target: Some("minimal.json".to_string()),
             agents_panel: AgentsPanelMode::Hidden,
             toast_mode: ToastMode::Muted,
             lone_pane_header: LonePaneHeaderMode::Hide,
-            sidebar_mode: SidebarMode::Split,
+            sidebar_mode: SidebarMode::Flow,
             link_handlers: vec!["folio-links".to_string()],
         }
     }
@@ -83,8 +83,8 @@ pub struct FolioLinksConfig {
 impl Default for FolioLinksConfig {
     fn default() -> Self {
         Self {
-            folio_url: "http://127.0.0.1:4173".to_string(),
-            roots: vec!["~/Notes".to_string()],
+            folio_url: String::new(),
+            roots: vec!["~/reports".to_string()],
         }
     }
 }
@@ -104,9 +104,9 @@ impl Default for ReportsConfig {
         Self {
             enabled: true,
             limit: 5,
-            api_url: "http://127.0.0.1:7795/api/reports".to_string(),
-            viewer_url: "http://127.0.0.1:7795".to_string(),
-            roots: vec!["~/Notes".to_string()],
+            api_url: String::new(),
+            viewer_url: String::new(),
+            roots: vec!["~/reports".to_string()],
         }
     }
 }
@@ -121,7 +121,7 @@ pub struct SignalsConfig {
 impl Default for SignalsConfig {
     fn default() -> Self {
         Self {
-            enabled: true,
+            enabled: false,
             poll_ms: 30_000,
         }
     }
@@ -200,10 +200,9 @@ impl Default for HerdrModsConfig {
     fn default() -> Self {
         Self {
             enabled_mods: vec![
-                "spaces-working".to_string(),
+                "sidebar-flow".to_string(),
+                "clean-reader".to_string(),
                 "space-create".to_string(),
-                "bots".to_string(),
-                "bot-config".to_string(),
                 "toast-muted".to_string(),
                 "folio-links".to_string(),
             ],

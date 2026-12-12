@@ -178,7 +178,11 @@ export class FilesystemReportAdapter {
     const script = [
       'for d in "$@"; do',
       '  [ -d "$d" ] || continue',
-      '  find "$d" -maxdepth 4 -type f \\( -iname "*.html" -o -iname "*.htm" -o -iname "*.md" \\) -printf "%T@\\t%p\\n" 2>/dev/null',
+      '  if find "$d" -maxdepth 0 -printf "" 2>/dev/null; then',
+      '    find "$d" -maxdepth 4 -type f \\( -iname "*.html" -o -iname "*.htm" -o -iname "*.md" \\) -printf "%T@\\t%p\\n" 2>/dev/null',
+      "  else",
+      '    find "$d" -maxdepth 4 -type f \\( -iname "*.html" -o -iname "*.htm" -o -iname "*.md" \\) -print0 2>/dev/null | xargs -0 stat -f "%m\t%N" 2>/dev/null',
+      "  fi",
       "done | sort -rn | head -n 50",
     ].join("\n");
 

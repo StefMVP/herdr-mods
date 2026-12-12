@@ -128,6 +128,7 @@ fn main() -> ExitCode {
         LonePaneHeaderMode::Show
     };
     cfg.layout.sidebar_mode = SidebarMode::Flow;
+    cfg.enabled_mods.push("spaces-working".to_string());
     cfg.enabled_mods.push("reports".to_string());
     cfg.layout.link_handlers = if rng.next_bool() {
         vec!["folio-links".to_string()]

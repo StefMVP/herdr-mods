@@ -34,9 +34,9 @@ fn cli_init_status_sync_and_idempotency() {
     );
     assert!(cfg_path.is_file());
 
-    // Patch config to target custom.json
+    // Patch config to target custom.json (replacing default target = "minimal.json")
     let mut cfg_text = fs::read_to_string(&cfg_path).expect("read cfg");
-    cfg_text = cfg_text.replace("[layout]\n", "[layout]\ntarget = \"custom.json\"\n");
+    cfg_text = cfg_text.replace("target = \"minimal.json\"", "target = \"custom.json\"");
     fs::write(&cfg_path, cfg_text).expect("update cfg");
 
     // 2. sync --check fails before apply

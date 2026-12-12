@@ -120,6 +120,7 @@ fn format_shared_state(state: SharedParityState) -> &'static str {
 fn format_layout_state(state: LayoutPatchState) -> &'static str {
     match state {
         LayoutPatchState::AlreadyMatches => "already_matches",
+        LayoutPatchState::NeedsInstall => "needs_install",
         LayoutPatchState::NeedsPatch => "needs_patch",
         LayoutPatchState::LayoutMissing => "layout_missing",
     }

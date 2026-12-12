@@ -3,7 +3,7 @@
 
 const HC_OPEN_RE = /^(?:[❯>›]\s*)?<hc(?:\s+from=(?:"([^"]*)"|'([^']*)'|([^\s>]+)))?\s*>(.*)$/i;
 const HC_CLOSE_RE = /<\/hc>/i;
-const REPORT_PATH_RE = /(?:~|\/home\/[^\s"'<>|]+|\/[^\s"'<>|]+\/reports)\/[^\s"'<>|]+\.(?:md|html|htm|png|pdf)\b/gi;
+const REPORT_PATH_RE = /(?:~|\/(?:home|Users)\/[^\s"'<>|]+|\/[^\s"'<>|]+\/reports)\/[^\s"'<>|]+\.(?:md|html|htm|png|pdf)\b/gi;
 
 /**
  * @param {string} text

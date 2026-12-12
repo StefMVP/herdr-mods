@@ -69,19 +69,27 @@ fn config_roundtrip_and_effective_mods() {
     let parsed: HerdrModsConfig = toml::from_str(&toml_text).expect("valid default toml");
     assert_eq!(parsed, HerdrModsConfig::default());
 
-    let mods_hidden = effective_enabled_mods(&parsed);
-    assert!(!mods_hidden.contains(&"agents-collapsible".to_string()));
-    assert!(!mods_hidden.contains(&"sidebar-flow".to_string()));
-    assert!(mods_hidden.contains(&"toast-muted".to_string()));
-    assert!(mods_hidden.contains(&"folio-links".to_string()));
+    let mods_default = effective_enabled_mods(&parsed);
+    assert!(!mods_default.contains(&"agents-collapsible".to_string()));
+    assert!(mods_default.contains(&"sidebar-flow".to_string()));
+    assert!(mods_default.contains(&"clean-reader".to_string()));
+    assert!(mods_default.contains(&"toast-muted".to_string()));
+    assert!(mods_default.contains(&"folio-links".to_string()));
+    assert_eq!(parsed.layout.target.as_deref(), Some("minimal.json"));
+    assert_eq!(parsed.layout.sidebar_mode, SidebarMode::Flow);
+    assert_eq!(parsed.folio_links.folio_url, "");
+    assert_eq!(parsed.reports.api_url, "");
+    assert_eq!(parsed.reports.viewer_url, "");
+    assert!(!parsed.signals.enabled);
 
-    let mut flow = parsed.clone();
-    flow.layout.agents_panel = AgentsPanelMode::Collapsible;
-    flow.layout.sidebar_mode = SidebarMode::Flow;
-    let mods_flow = effective_enabled_mods(&flow);
-    assert!(mods_flow.contains(&"agents-collapsible".to_string()));
-    assert!(mods_flow.contains(&"sidebar-flow".to_string()));
-    assert!(mods_flow.contains(&"clean-reader".to_string()));
+    let mut split = parsed.clone();
+    split.enabled_mods = vec!["spaces-working".to_string(), "space-create".to_string()];
+    split.layout.agents_panel = AgentsPanelMode::Collapsible;
+    split.layout.sidebar_mode = SidebarMode::Split;
+    let mods_split = effective_enabled_mods(&split);
+    assert!(mods_split.contains(&"agents-collapsible".to_string()));
+    assert!(!mods_split.contains(&"sidebar-flow".to_string()));
+    assert!(!mods_split.contains(&"clean-reader".to_string()));
 
     let rt = runtime_config_json(&parsed);
     assert_eq!(
@@ -90,6 +98,9 @@ fn config_roundtrip_and_effective_mods() {
     );
     assert_eq!(rt["space_create"]["quick_folders"][0]["label"], "Work");
     assert_eq!(rt["reports"]["limit"], 5);
+    assert_eq!(rt["reports"]["api_url"], "");
+    assert_eq!(rt["folio_links"]["folio_url"], "");
+    assert_eq!(rt["signals"]["enabled"], false);
     assert_eq!(rt["signals"]["poll_ms"], 30_000);
     assert_eq!(rt["sidebar_flow"]["show_reports"], true);
     assert_eq!(rt["reader"]["default_mode"], "tty");
@@ -338,4 +349,26 @@ fn os_fs_adapter_real_tempdir_roundtrip() {
     let (cleaned_minimal, cleaned_state) = patch_layout_json(&dirty_minimal, &default_minimal_cfg);
     assert_eq!(cleaned_state, LayoutPatchState::NeedsPatch);
     assert!(cleaned_minimal.get("options").is_none());
+
+    // Bundled layout seeding: default config targets minimal.json and installs it automatically.
+    let seeded_app = tempfile::tempdir().expect("seeded_app");
+    let default_cfg = HerdrModsConfig::default();
+    let status_before =
+        inspect_status(&fs, &repo, seeded_app.path(), &default_cfg).expect("status before seed");
+    assert_eq!(status_before.layout.state, LayoutPatchState::NeedsInstall);
+    let seeded_res = apply_sync(
+        &fs,
+        &InMemoryChecker::passing(),
+        &repo,
+        seeded_app.path(),
+        &default_cfg,
+        false,
+    )
+    .expect("apply seed");
+    assert!(seeded_res.report.all_in_sync);
+    assert_eq!(
+        seeded_res.report.layout.state,
+        LayoutPatchState::AlreadyMatches
+    );
+    assert!(seeded_app.path().join("layouts/minimal.json").is_file());
 }

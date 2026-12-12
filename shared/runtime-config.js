@@ -12,18 +12,18 @@ export const DEFAULT_RUNTIME_CONFIG = Object.freeze({
     cli: "herdr-bot",
   },
   folio_links: {
-    folio_url: "http://127.0.0.1:4173",
-    roots: ["~/Notes"],
+    folio_url: "",
+    roots: ["~/reports"],
   },
   reports: {
     enabled: true,
     limit: 5,
-    api_url: "http://127.0.0.1:7795/api/reports",
-    viewer_url: "http://127.0.0.1:7795",
-    roots: ["~/Notes"],
+    api_url: "",
+    viewer_url: "",
+    roots: ["~/reports"],
   },
   signals: {
-    enabled: true,
+    enabled: false,
     poll_ms: 30_000,
   },
   sidebar_flow: {
@@ -74,7 +74,7 @@ function parseStringList(list, fallback) {
  * @returns {string}
  */
 function parseUrl(raw, fallback) {
-  return typeof raw === "string" && raw.trim()
+  return typeof raw === "string"
     ? raw.trim().replace(/\/+$/, "")
     : fallback;
 }

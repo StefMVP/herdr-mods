@@ -1,0 +1,56 @@
+/* README hero kit: 1280x560, light and dark themes. Accent: amber-copper (#b45309 / #e59a42). */
+:root {
+  --accent: #b45309;
+  --ink: #111318;
+  --ink-2: #555b66;
+  --ink-3: #646a76;
+  --rule: #e4e6ea;
+  --bg: #f6f7f9;
+  --bg-2: #eceef2;
+  --card: #ffffff;
+  --edge: rgba(17, 19, 24, 0.08);
+  --ok: #16794c;
+  --sans: "Inter Variable", "InterVariable", "Inter", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  --mono: "JetBrainsMono NF", "JetBrains Mono", ui-monospace, monospace;
+  --shadow: 0 0 0 1px var(--edge), 0 2px 4px rgba(17, 19, 24, 0.04), 0 18px 40px -12px rgba(17, 19, 24, 0.16);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --accent: #e59a42;
+    --ink: #eceef2;
+    --ink-2: #a3a9b4;
+    --ink-3: #8c93a0;
+    --rule: #262a31;
+    --bg: #0d0f12;
+    --bg-2: #14171c;
+    --card: #171a20;
+    --edge: rgba(255, 255, 255, 0.09);
+    --ok: #4cc38a;
+    --shadow: 0 0 0 1px var(--edge), 0 18px 40px -12px rgba(0, 0, 0, 0.72);
+  }
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { width: 1280px; height: 560px; overflow: hidden; }
+body {
+  position: relative;
+  font-family: var(--sans);
+  color: var(--ink);
+  background: var(--bg);
+  -webkit-font-smoothing: antialiased;
+}
+.copy {
+  position: absolute;
+  left: 72px;
+  top: 0;
+  bottom: 0;
+  width: 390px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 16px;
+  z-index: 2;
+}
+.word { font-size: 24px; font-weight: 700; letter-spacing: -0.035em; line-height: 1; }
+.word span { color: var(--accent); }
+h1 { font-size: 40px; line-height: 1.08; font-weight: 680; letter-spacing: -0.032em; text-wrap: balance; }
+.sub { font-size: 16.5px; line-height: 1.5; color: var(--ink-2); max-width: 360px; text-wrap: pretty; }

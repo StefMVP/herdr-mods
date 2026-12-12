@@ -1,56 +1,43 @@
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/readme/banner-dark.webp">
+  <img src="docs/readme/banner-light.webp" width="100%" alt="herdr-mods desktop layout showing the unified flowing sidebar, Clean Reader transcript view, and top-right Clean and TTY toggle">
+</picture>
+
 # herdr-mods
 
-**Curated mod pack and Rust CLI installer for [Herdr](https://github.com/herdrdev/herdr-app).**
-Sync mods, patch layouts, and manage shared ports and UI helpers from one TOML config.
+**Minimal desktop layout, Clean Reader, and Rust sync CLI for [Herdr](https://github.com/herdrdev/herdr-app).**
+Configure mods, shared ports, and non-destructive layout patches from one TOML file.
 
 ## Why
 
-- **Ports, adapters, and one UI kit.** Shared `shared/ui-kit.js` and `shared/ports/*.js` modules eliminate duplicated helpers and hardcoded colors; every badge, dot, and heading derives from the active Herdr theme.
-- **Flowing minimal sidebar (`sidebar-flow`).** One unified scrollable vertical stack (`Spaces` -> `Bots` -> `Reports`) with a pinned `32px` gear-only footer and an event-only Fleet/Land failure signal that renders nothing when healthy.
-- **Configurable Reports port.** `ReportProvider` reads recent reports via `FolioHttpReportAdapter` (configurable HTTP endpoint) and falls back to `FilesystemReportAdapter` across configured roots.
-- **Non-destructive layout patching.** Toggle muted toasts, hide or collapse the agents panel (`options.agents_panel` when an `agents` block exists), hide lone pane headers (`content.pane.lone`), and wire `link_handlers` on any layout JSON without losing custom fields.
-- **In-process terminal activity reads.** `spaces-working` and `sidebar-flow` read attached terminals via Herdr `0.1.20` `terminalRows()`, fall back to `hc read` for remote panes, and pause timers while the window is hidden.
-- **Optional zero-third-party layout (`layouts/minimal.json`).** Copy `layouts/minimal.json` into `~/.config/herdr-app/layouts/` to use a full-bleed square terminal canvas (`terminal_padding: [12, 16]`), `sidebar-flow`, top-right `Clean` | `TTY` toggle (`clean-reader`), shipped `sheet-tabs` and `sheet-pane` (`lone: false`), `toast-muted`, and `folio-links` without third-party layouts.
-- **Native Clean Reader / Raw TTY toggle (`clean-reader`).** Toggle any single-pane agent tab (`Claude Code`, `Codex`, `Antigravity`, `OpenCode`) between structured Markdown/tool-call reading and the live Raw TTY via `main-stack` (`layout.select`), with automatic Raw TTY fallback for interactive shells and split panes.
-- **Zero-flash muted notifications.** `toast-muted` closes notification overlays synchronously in `init()`.
+- **One flowing sidebar (`sidebar-flow`).** Spaces, Bots, and recent Reports share one clean scrollable stack with a pinned gear-only footer and event-only failure alerts that render nothing when healthy.
+- **Native Clean Reader or Raw TTY (`clean-reader`).** Toggle any single-pane agent tab (`Claude Code`, `Codex`, `Antigravity`, `OpenCode`) between structured Markdown with `<hc>` worker cards and the live Raw TTY; interactive shells and split panes stay in Raw TTY automatically.
+- **Square full-bleed terminal canvas (`layouts/minimal.json`).** Sync installs and patches `minimal.json` automatically with `1px` dividers, `terminal_padding: [12, 16]`, hidden lone pane headers, and zero third-party layouts.
+- **Zero-flash muted notifications (`toast-muted`).** Closes notification overlays synchronously in `init()` without a one-frame flash.
+- **Zero-config local reports and atomic sync.** Scans `~/reports` on Linux and macOS out of the box (with optional [Folio](https://github.com/StefMVP/folio) HTTP viewer support), copies each mod's shared modules atomically, and checks SHA-256 parity.
 
-## Mods
-
-| Mod | Role |
-| --- | --- |
-| `sidebar-flow` | Unified flowing sidebar (`Spaces`, `Bots`, `Reports`), gear-only footer, and event-only failure signal |
-| `clean-reader` | Top-right `Clean` / `TTY` toggle and native GPUI structured transcript reader with composer |
-| `reports` | Standalone Reports block powered by `ReportProvider` for custom split layouts |
-| `spaces-working` | Space list with theme-aware working-agent counts, worktree nesting, and multi-machine grouping |
-| `space-create` | New-space dialog with configurable quick folders and `AgentCatalogPort` discovery |
-| `bots` | Dedicated Bots sidebar panel with working counts, relative age, and unread 1-line summaries |
-| `bot-config` | Dialog to create and edit bot definitions and schedules |
-| `agents-collapsible` | Optional collapsible agents panel grouped by space or priority |
-| `toast-muted` | Synchronous notification overlay suppressor |
-| `folio-links` | Herdr `link_handlers` mod that opens local Markdown and HTML files under configured roots |
-
-## Architecture
-
-```text
-shared/
-  ui-kit.js                 # workingBadge, unreadDot, relativeAge, findLayoutNode, sectionHeading
-  runtime-config.js         # .herdr-mods-config.json parser with safe defaults
-  activity.js               # terminal activity classifier and working-unit counter
-  desktop-activity.js       # in-process terminalRows() + hc read screen sampler
-  ports/
-    agent-catalog-port.js   # fleet clients + knownAgents fallback
-    bots-port.js            # bot state, space resolution, working counts, unread summary
-    reports-port.js         # FolioHttpReportAdapter + FilesystemReportAdapter
-    signals-port.js         # event-only FleetSignalAdapter + LandSignalAdapter
-    hc-message-port.js      # <hc from="..."> inter-agent message parser & report link extractor
-    transcript-port.js      # Codex, Claude Code, Antigravity, OpenCode transcript parser & router
-```
-
-`herdr-mods sync --apply` copies each mod's required `shared/` and `shared/ports/` modules atomically into `~/.config/herdr-app/mods/<mod>/` and verifies SHA-256 parity.
+<table>
+  <tr>
+    <td align="center" width="50%">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/readme/clean-reader-dark.webp">
+        <img src="docs/readme/clean-reader-light.webp" alt="Herdr minimal layout with Clean Reader showing a structured worker card, tool summary, bulleted answer, and reply bar">
+      </picture>
+      <br><b>Clean Reader</b><br><sub>Structured output and reply bar</sub>
+    </td>
+    <td align="center" width="50%">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/readme/minimal-tty-dark.webp">
+        <img src="docs/readme/minimal-tty-light.webp" alt="Herdr minimal layout with flowing sidebar and full-bleed Raw TTY terminal canvas">
+      </picture>
+      <br><b>Minimal layout</b><br><sub>Flowing sidebar and full-bleed TTY</sub>
+    </td>
+  </tr>
+</table>
 
 ## Quick start
 
-Requires Rust 1.85+ (for the CLI), Herdr `0.1.20+` (for `herdr-app check` and runtime), and optionally Node.js 22+ for mod unit tests.
+Requires Rust 1.85+ and [Herdr](https://github.com/herdrdev/herdr-app) `0.1.20+` (Linux or macOS).
 
 ```sh
 cargo install --path crates/herdr-mods-cli
@@ -58,7 +45,7 @@ herdr-mods init-config
 herdr-mods sync --apply
 ```
 
-Run `herdr-mods status` at any time to inspect drift between the repository and `~/.config/herdr-app`.
+Open Herdr and select the **minimal** layout in Settings. Run `herdr-mods status` at any time to check sync state.
 
 ## Configure
 
@@ -66,21 +53,19 @@ Edit `~/.config/herdr-mods/config.toml` (created by `herdr-mods init-config`):
 
 ```toml
 enabled_mods = [
-  "spaces-working",
+  "sidebar-flow",
+  "clean-reader",
   "space-create",
-  "bots",
-  "bot-config",
   "toast-muted",
   "folio-links",
 ]
 
 [layout]
-# Optional layout filename under ~/.config/herdr-app/layouts/
-target = "main.json"
+target = "minimal.json"       # auto-installed from layouts/minimal.json if missing
 agents_panel = "hidden"       # "hidden" | "collapsible"
 toast_mode = "muted"          # "muted" | "default"
 lone_pane_header = "hide"     # "hide" | "show"
-sidebar_mode = "split"        # "split" | "flow"
+sidebar_mode = "flow"         # "flow" | "split"
 link_handlers = ["folio-links"]
 
 [space_create]
@@ -90,29 +75,16 @@ default_agent = "claude"
 label = "Work"
 path = "~/Work"
 
-[bots]
-state_dir = "~/.local/share/herdr-bots"
-cli = "herdr-bot"
-
 [reports]
 enabled = true
 limit = 5
-api_url = "http://127.0.0.1:7795/api/reports"
-viewer_url = "http://127.0.0.1:7795"
-roots = ["~/Notes"]
+roots = ["~/reports"]
+api_url = ""                  # optional: e.g. "http://127.0.0.1:7795/api/reports"
+viewer_url = ""               # optional: e.g. "http://127.0.0.1:7795"
 
 [signals]
-enabled = true
+enabled = false               # opt-in: poll Fleet and Land for failure alerts
 poll_ms = 30000
-
-[sidebar_flow]
-show_reports = true
-show_bots = true
-show_signals = true
-
-[spaces_working]
-activity_read_mode = "in_process_then_hc" # "in_process_then_hc" | "hc_only"
-hide_bot_spaces = true
 
 [reader]
 default_mode = "tty"          # "tty" | "clean"
@@ -122,14 +94,45 @@ history_lines = 240
 ```
 
 <details>
-<summary>CLI commands and runtime config</summary>
+<summary><b>Included mods</b></summary>
 
-- `herdr-mods status [--repo DIR] [--app-home DIR] [--config PATH] [--json]`: inspect sync state for mods, shared modules, runtime config, and layout.
-- `herdr-mods sync [--check | --apply] [--repo DIR] [--app-home DIR] [--config PATH] [--prune-view] [--json]`: dry-run, fail on drift (`--check`), or apply atomic sync (`--apply`). Pass `--prune-view` to remove stale terminal keys from `view.json`.
-- `herdr-mods check [--repo DIR] [--json]`: stage each mod with its shared modules and run `herdr-app check`.
+| Mod | Role |
+| --- | --- |
+| `sidebar-flow` | Unified flowing sidebar (`Spaces`, `Bots`, `Reports`), gear-only footer, and event-only failure signal |
+| `clean-reader` | Top-right `Clean` / `TTY` toggle and native GPUI structured transcript reader with composer |
+| `space-create` | New-space dialog with configurable quick folders and `AgentCatalogPort` discovery |
+| `toast-muted` | Synchronous notification overlay suppressor |
+| `folio-links` | Herdr `link_handlers` mod that opens local Markdown and HTML files under configured roots |
+| `spaces-working` | Standalone space list with theme-aware working-agent counts for split sidebars |
+| `bots` | Standalone Bots sidebar panel with working counts, relative age, and unread summaries |
+| `reports` | Standalone Reports sidebar block powered by `ReportProvider` |
+| `bot-config` | Dialog to create and edit bot definitions and schedules |
+| `agents-collapsible` | Optional collapsible agents panel grouped by space or priority |
+
+</details>
+
+<details>
+<summary><b>CLI commands and architecture</b></summary>
+
+- `herdr-mods status [--repo DIR] [--app-home DIR] [--config PATH] [--json]`: inspect sync parity across mods, shared modules, runtime config, and layout.
+- `herdr-mods sync [--check | --apply] [--repo DIR] [--app-home DIR] [--config PATH] [--prune-view] [--json]`: dry-run, fail on drift (`--check`), or apply atomic sync (`--apply`).
+- `herdr-mods check [--repo DIR] [--json]`: stage every managed mod with its shared modules and run `herdr-app check`.
 - `herdr-mods init-config [--config PATH] [--force]`: write the default TOML config.
 
-On `--apply`, `herdr-mods` writes `~/.config/herdr-app/mods/.herdr-mods-config.json` so mods read user settings through `readTextFile`.
+```text
+shared/
+  ui-kit.js                 # theme-derived badges, dots, relativeAge, layout lookup
+  runtime-config.js         # .herdr-mods-config.json parser with safe defaults
+  activity.js               # terminal activity classifier and working-unit counter
+  desktop-activity.js       # in-process terminalRows() + hc read screen sampler
+  ports/
+    agent-catalog-port.js   # fleet clients + knownAgents fallback
+    bots-port.js            # bot state, space resolution, working counts, unread summary
+    reports-port.js         # FolioHttpReportAdapter + portable FilesystemReportAdapter
+    signals-port.js         # event-only FleetSignalAdapter + LandSignalAdapter
+    hc-message-port.js      # <hc from="..."> message parser & report link extractor
+    transcript-port.js      # Codex, Claude Code, Antigravity, OpenCode parser & router
+```
 
 </details>
 
@@ -139,6 +142,7 @@ On `--apply`, `herdr-mods` writes `~/.config/herdr-app/mods/.herdr-mods-config.j
 cargo test --workspace
 node --import ./tests/herdr-loader.mjs --test tests/*.test.mjs
 herdr-mods check --repo .
+scripts/readme-media.sh
 ```
 
 ## License

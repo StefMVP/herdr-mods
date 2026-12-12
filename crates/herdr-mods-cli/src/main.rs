@@ -1,7 +1,7 @@
 use clap::{Parser, Subcommand};
 use herdr_mods_core::{
-    CheckStatus, CliHerdrChecker, FsPort, HerdrCheckerPort, LayoutPatchState, ModSyncState,
-    OsFsAdapter, SharedParityState, StatusReport, apply_sync, check_repo_mods, default_config_toml,
+    CheckStatus, CliHerdrChecker, FsPort, LayoutPatchState, ModSyncState, OsFsAdapter,
+    SharedParityState, StatusReport, apply_sync, check_repo_mods, default_config_toml,
     inspect_status, load_config, plan_sync, prune_view_json,
 };
 use std::collections::BTreeSet;
@@ -68,9 +68,7 @@ enum Commands {
 }
 
 fn home_dir() -> PathBuf {
-    env::var_os("HOME")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from("."))
+    env::var_os("HOME").map_or_else(|| PathBuf::from("."), PathBuf::from)
 }
 
 fn resolve_app_home(explicit: Option<PathBuf>) -> PathBuf {
@@ -216,6 +214,101 @@ fn maybe_prune_view(fs: &dyn FsPort, app_home: &Path, apply: bool) -> Result<usi
     Ok(count)
 }
 
+#[allow(clippy::too_many_arguments, clippy::fn_params_excessive_bools)]
+fn handle_sync(
+    fs: &dyn FsPort,
+    checker: &CliHerdrChecker,
+    check: bool,
+    apply: bool,
+    repo: Option<PathBuf>,
+    app_home: Option<PathBuf>,
+    config: Option<PathBuf>,
+    prune_view: bool,
+    no_herdr_check: bool,
+    json: bool,
+) -> Result<ExitCode, String> {
+    let repo_dir = resolve_repo_dir(repo);
+    let app_home = resolve_app_home(app_home);
+    let cfg_path = resolve_config_path(config);
+    let cfg = load_config(fs, &cfg_path).map_err(|e| e.to_string())?;
+
+    if apply {
+        let res = apply_sync(fs, checker, &repo_dir, &app_home, &cfg, !no_herdr_check)
+            .map_err(|e| e.to_string())?;
+        let pruned = if prune_view {
+            maybe_prune_view(fs, &app_home, true)?
+        } else {
+            0
+        };
+        let failed_check = res
+            .checks
+            .iter()
+            .any(|c| matches!(c.status, CheckStatus::Failed { .. }));
+        if json {
+            let payload = serde_json::json!({
+                "applied_ops": res.applied_ops,
+                "checks": res.checks,
+                "report": res.report,
+                "pruned_view_entries": pruned,
+            });
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&payload).unwrap_or_default()
+            );
+        } else {
+            print_status(&res.report);
+            if pruned > 0 {
+                println!("Pruned {pruned} stale attention entries from view.json");
+            }
+            for c in &res.checks {
+                match &c.status {
+                    CheckStatus::Passed => println!("  check/{}: passed", c.name),
+                    CheckStatus::SkippedNoApp => {
+                        println!("  check/{}: skipped (herdr-app not found)", c.name);
+                    }
+                    CheckStatus::Failed { code, detail } => {
+                        eprintln!("  check/{}: failed (code {code}): {detail}", c.name);
+                    }
+                }
+            }
+        }
+        if res.report.all_in_sync && !failed_check {
+            Ok(ExitCode::SUCCESS)
+        } else {
+            Ok(ExitCode::FAILURE)
+        }
+    } else {
+        let plan = plan_sync(fs, &repo_dir, &app_home, &cfg).map_err(|e| e.to_string())?;
+        let report = inspect_status(fs, &repo_dir, &app_home, &cfg).map_err(|e| e.to_string())?;
+        let pruned = if prune_view {
+            maybe_prune_view(fs, &app_home, false)?
+        } else {
+            0
+        };
+        if json {
+            let payload = serde_json::json!({
+                "plan": plan,
+                "report": report,
+                "prunable_view_entries": pruned,
+            });
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&payload).unwrap_or_default()
+            );
+        } else {
+            print_status(&report);
+            if pruned > 0 {
+                println!("Would prune {pruned} stale attention entries from view.json");
+            }
+        }
+        if check && !report.all_in_sync {
+            Ok(ExitCode::FAILURE)
+        } else {
+            Ok(ExitCode::SUCCESS)
+        }
+    }
+}
+
 fn run() -> Result<ExitCode, String> {
     let cli = Cli::parse();
     let fs = OsFsAdapter;
@@ -253,89 +346,18 @@ fn run() -> Result<ExitCode, String> {
             prune_view,
             no_herdr_check,
             json,
-        } => {
-            let repo_dir = resolve_repo_dir(repo);
-            let app_home = resolve_app_home(app_home);
-            let cfg_path = resolve_config_path(config);
-            let cfg = load_config(&fs, &cfg_path).map_err(|e| e.to_string())?;
-
-            if apply {
-                let res = apply_sync(&fs, &checker, &repo_dir, &app_home, &cfg, !no_herdr_check)
-                    .map_err(|e| e.to_string())?;
-                let pruned = if prune_view {
-                    maybe_prune_view(&fs, &app_home, true)?
-                } else {
-                    0
-                };
-                let failed_check = res
-                    .checks
-                    .iter()
-                    .any(|c| matches!(c.status, CheckStatus::Failed { .. }));
-                if json {
-                    let payload = serde_json::json!({
-                        "applied_ops": res.applied_ops,
-                        "checks": res.checks,
-                        "report": res.report,
-                        "pruned_view_entries": pruned,
-                    });
-                    println!(
-                        "{}",
-                        serde_json::to_string_pretty(&payload).unwrap_or_default()
-                    );
-                } else {
-                    print_status(&res.report);
-                    if pruned > 0 {
-                        println!("Pruned {pruned} stale attention entries from view.json");
-                    }
-                    for c in &res.checks {
-                        match &c.status {
-                            CheckStatus::Passed => println!("  check/{}: passed", c.name),
-                            CheckStatus::SkippedNoApp => {
-                                println!("  check/{}: skipped (herdr-app not found)", c.name)
-                            }
-                            CheckStatus::Failed { code, detail } => {
-                                eprintln!("  check/{}: failed (code {code}): {detail}", c.name);
-                            }
-                        }
-                    }
-                }
-                if res.report.all_in_sync && !failed_check {
-                    Ok(ExitCode::SUCCESS)
-                } else {
-                    Ok(ExitCode::FAILURE)
-                }
-            } else {
-                let plan = plan_sync(&fs, &repo_dir, &app_home, &cfg).map_err(|e| e.to_string())?;
-                let report =
-                    inspect_status(&fs, &repo_dir, &app_home, &cfg).map_err(|e| e.to_string())?;
-                let pruned = if prune_view {
-                    maybe_prune_view(&fs, &app_home, false)?
-                } else {
-                    0
-                };
-                if json {
-                    let payload = serde_json::json!({
-                        "plan": plan,
-                        "report": report,
-                        "prunable_view_entries": pruned,
-                    });
-                    println!(
-                        "{}",
-                        serde_json::to_string_pretty(&payload).unwrap_or_default()
-                    );
-                } else {
-                    print_status(&report);
-                    if pruned > 0 {
-                        println!("Would prune {pruned} stale attention entries from view.json");
-                    }
-                }
-                if check && !report.all_in_sync {
-                    Ok(ExitCode::FAILURE)
-                } else {
-                    Ok(ExitCode::SUCCESS)
-                }
-            }
-        }
+        } => handle_sync(
+            &fs,
+            &checker,
+            check,
+            apply,
+            repo,
+            app_home,
+            config,
+            prune_view,
+            no_herdr_check,
+            json,
+        ),
         Commands::Check { repo, json } => {
             let repo_dir = resolve_repo_dir(repo);
             let staging = tempfile::tempdir().map_err(|e| e.to_string())?;

@@ -10,6 +10,16 @@ use serde_json::json;
 use std::collections::BTreeSet;
 use std::path::Path;
 
+fn find_by_id<'a>(v: &'a serde_json::Value, id: &str) -> Option<&'a serde_json::Value> {
+    if v.get("id").and_then(serde_json::Value::as_str) == Some(id) {
+        return Some(v);
+    }
+    v.get("children")
+        .and_then(serde_json::Value::as_array)?
+        .iter()
+        .find_map(|c| find_by_id(c, id))
+}
+
 fn seed_repo(fs: &MemFsAdapter, repo: &Path) {
     for shared in [
         "activity.js",
@@ -22,6 +32,7 @@ fn seed_repo(fs: &MemFsAdapter, repo: &Path) {
         "ports/bots-port.js",
         "ports/reports-port.js",
         "ports/signals-port.js",
+        "ports/transcript-port.js",
     ] {
         fs.seed_file(
             repo.join("shared").join(shared),
@@ -30,6 +41,7 @@ fn seed_repo(fs: &MemFsAdapter, repo: &Path) {
     }
     for (mod_name, entry) in [
         ("sidebar-flow", "main.js"),
+        ("clean-reader", "main.js"),
         ("reports", "main.js"),
         ("spaces-working", "main.js"),
         ("space-create", "main.js"),
@@ -68,6 +80,7 @@ fn config_roundtrip_and_effective_mods() {
     let mods_flow = effective_enabled_mods(&flow);
     assert!(mods_flow.contains(&"agents-collapsible".to_string()));
     assert!(mods_flow.contains(&"sidebar-flow".to_string()));
+    assert!(mods_flow.contains(&"clean-reader".to_string()));
 
     let rt = runtime_config_json(&parsed);
     assert_eq!(
@@ -78,6 +91,8 @@ fn config_roundtrip_and_effective_mods() {
     assert_eq!(rt["reports"]["limit"], 5);
     assert_eq!(rt["signals"]["poll_ms"], 30_000);
     assert_eq!(rt["sidebar_flow"]["show_reports"], true);
+    assert_eq!(rt["reader"]["default_mode"], "tty");
+    assert_eq!(rt["reader"]["history_lines"], 240);
 }
 
 #[test]
@@ -239,6 +254,7 @@ fn sync_lifecycle_drift_stale_cleanup_and_fault_recovery() {
     );
     assert!(fs.is_file(&app_home.join("mods").join(RUNTIME_CONFIG_FILENAME)));
     assert!(fs.is_file(&app_home.join("mods/sidebar-flow/ports/reports-port.js")));
+    assert!(fs.is_file(&app_home.join("mods/clean-reader/ports/transcript-port.js")));
     assert!(fs.is_file(&app_home.join("mods/reports/ports/reports-port.js")));
     assert!(fs.is_file(&app_home.join("mods/toast-muted/gpui-kit.d.ts")));
     assert!(!fs.is_file(&app_home.join("mods/toast-muted/stale-extra.js")));
@@ -275,7 +291,7 @@ fn os_fs_adapter_real_tempdir_roundtrip() {
     let staging = tempfile::tempdir().expect("staging");
     let checks = check_repo_mods(&fs, &InMemoryChecker::passing(), &repo, staging.path())
         .expect("check_repo_mods");
-    assert_eq!(checks.len(), 9);
+    assert_eq!(checks.len(), 10);
     assert!(checks.iter().all(|c| c.status == CheckStatus::Passed));
 
     // Verify optional minimal layout template parses and patches cleanly
@@ -287,6 +303,14 @@ fn os_fs_adapter_real_tempdir_roundtrip() {
     assert_eq!(minimal_val["toast"], "toast-muted");
     assert_eq!(minimal_val["link_handlers"], json!(["folio-links"]));
     assert!(minimal_val.get("options").is_none());
+    assert!(
+        find_by_id(&minimal_val, "sheet")
+            .and_then(|s| s.get("corners"))
+            .is_none()
+    );
+    assert!(find_by_id(&minimal_val, "main-stack").is_some());
+    assert!(find_by_id(&minimal_val, "reader").is_some());
+    assert!(find_by_id(&minimal_val, "view-toggle").is_some());
 
     let default_minimal_cfg = LayoutConfig::default();
     let (unchanged_minimal, unchanged_state) =
@@ -301,11 +325,8 @@ fn os_fs_adapter_real_tempdir_roundtrip() {
     let (patched_minimal, state) = patch_layout_json(&minimal_val, &show_cfg);
     assert_eq!(state, LayoutPatchState::NeedsPatch);
     assert!(patched_minimal.get("options").is_none());
-    assert_eq!(
-        patched_minimal["children"][1]["children"][1]["children"][0]["children"][0]["content"]["pane"]
-            ["lone"],
-        true
-    );
+    let main_node = find_by_id(&patched_minimal, "main").expect("main node");
+    assert_eq!(main_node["content"]["pane"]["lone"], true);
 
     // Stale options referencing absent nodes or non-look pane.lone are stripped.
     let mut dirty_minimal = minimal_val;

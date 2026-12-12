@@ -14,6 +14,7 @@ const SHARED_FILES = new Set([
   "ports/bots-port.js",
   "ports/reports-port.js",
   "ports/signals-port.js",
+  "ports/transcript-port.js",
 ]);
 
 registerHooks({
@@ -61,8 +62,10 @@ registerHooks({
           });
           export const v_flex = () => makeEl();
           export const h_flex = () => makeEl();
-          export const InputState = { new: (o) => ({ value: () => o?.value ?? "", set_value() {}, on() {}, focus() {} }) };
+          export const InputState = { new: (o) => ({ value: () => o?.value ?? "", set_value() {}, on() {}, focus() {}, release() {} }) };
           export const Input = { new: () => makeEl() };
+          export const TextView = { markdown: () => makeEl(), html: () => makeEl() };
+          export const ScrollHandle = { new: () => ({ scroll_to_item() {}, offset: () => ({ x: 0, y: 0 }), content_size: () => ({ width: 0, height: 0 }), viewport_size: () => ({ width: 0, height: 0 }) }) };
         `,
       };
     }
@@ -88,6 +91,8 @@ registerHooks({
           export const focused = () => host().focused?.() ?? null;
           export const layout = () => host().layout?.() ?? null;
           export const theme = () => host().theme?.() ?? {};
+          export const settings = () => host().settings?.() ?? { font_family: "JetBrains Mono", zoom: 1 };
+          export const nextCommand = () => host().nextCommand ? host().nextCommand() : new Promise(() => {});
           export const updates = () => host().updates?.() ?? { app: { ready: false } };
           export const window = () => host().window ? host().window() : { platform: "linux", visible: true, active: true };
           export const shared = (k) => host().shared?.(k) ?? null;

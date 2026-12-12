@@ -1,0 +1,12 @@
+{
+  "place": "none",
+  "title": "Clean Reader",
+  "focusable": true,
+  "palette": [
+    {
+      "title": "Toggle Clean Reader / Raw TTY",
+      "command": "clean-reader.toggle",
+      "words": "reader clean tty terminal transcript"
+    }
+  ]
+}

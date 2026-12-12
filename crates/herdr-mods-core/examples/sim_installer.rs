@@ -59,6 +59,7 @@ fn seed_repo(fs: &MemFsAdapter, repo: &Path, seed: u64) {
         "ports/bots-port.js",
         "ports/reports-port.js",
         "ports/signals-port.js",
+        "ports/transcript-port.js",
     ] {
         fs.seed_file(
             repo.join("shared").join(shared),
@@ -67,6 +68,7 @@ fn seed_repo(fs: &MemFsAdapter, repo: &Path, seed: u64) {
     }
     for (mod_name, entry) in [
         ("sidebar-flow", "main.js"),
+        ("clean-reader", "main.js"),
         ("reports", "main.js"),
         ("spaces-working", "main.js"),
         ("space-create", "main.js"),
@@ -205,6 +207,7 @@ fn main() -> ExitCode {
         app_home.join("mods/sidebar-flow/ports/bots-port.js"),
         app_home.join("mods/sidebar-flow/ports/reports-port.js"),
         app_home.join("mods/sidebar-flow/ports/signals-port.js"),
+        app_home.join("mods/clean-reader/ports/transcript-port.js"),
         app_home.join("mods/reports/ports/reports-port.js"),
     ];
     for p in required_ports {

@@ -35,6 +35,12 @@ export const DEFAULT_RUNTIME_CONFIG = Object.freeze({
     activity_read_mode: "in_process_then_hc",
     hide_bot_spaces: true,
   },
+  reader: {
+    default_mode: "tty",
+    poll_working_ms: 500,
+    poll_idle_ms: 2000,
+    history_lines: 240,
+  },
 });
 
 /**
@@ -94,6 +100,7 @@ export function parseRuntimeConfig(text) {
   const signals = parsed?.signals ?? {};
   const flow = parsed?.sidebar_flow ?? {};
   const sw = parsed?.spaces_working ?? {};
+  const reader = parsed?.reader ?? {};
 
   const quickFolders = Array.isArray(sc.quick_folders)
     ? sc.quick_folders
@@ -110,6 +117,19 @@ export function parseRuntimeConfig(text) {
   const pollMs = Number.isFinite(rawPoll) && rawPoll >= 5000 ? Math.floor(rawPoll) : DEFAULT_RUNTIME_CONFIG.signals.poll_ms;
 
   const activityReadMode = sw.activity_read_mode === "hc_only" ? "hc_only" : "in_process_then_hc";
+  const readerDefaultMode = reader.default_mode === "clean" ? "clean" : "tty";
+  const rawWorkingMs = Number(reader.poll_working_ms);
+  const pollWorkingMs = Number.isFinite(rawWorkingMs) && rawWorkingMs >= 200
+    ? Math.floor(rawWorkingMs)
+    : DEFAULT_RUNTIME_CONFIG.reader.poll_working_ms;
+  const rawIdleMs = Number(reader.poll_idle_ms);
+  const pollIdleMs = Number.isFinite(rawIdleMs) && rawIdleMs >= 500
+    ? Math.floor(rawIdleMs)
+    : DEFAULT_RUNTIME_CONFIG.reader.poll_idle_ms;
+  const rawHistory = Number(reader.history_lines);
+  const historyLines = Number.isFinite(rawHistory) && rawHistory >= 40
+    ? Math.min(2000, Math.floor(rawHistory))
+    : DEFAULT_RUNTIME_CONFIG.reader.history_lines;
 
   return {
     space_create: {
@@ -151,6 +171,12 @@ export function parseRuntimeConfig(text) {
       hide_bot_spaces: typeof sw.hide_bot_spaces === "boolean"
         ? sw.hide_bot_spaces
         : DEFAULT_RUNTIME_CONFIG.spaces_working.hide_bot_spaces,
+    },
+    reader: {
+      default_mode: readerDefaultMode,
+      poll_working_ms: pollWorkingMs,
+      poll_idle_ms: pollIdleMs,
+      history_lines: historyLines,
     },
   };
 }

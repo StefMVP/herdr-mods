@@ -30,6 +30,10 @@ pub const MANAGED_MODS: &[ManagedModSpec] = &[
         ],
     },
     ManagedModSpec {
+        name: "clean-reader",
+        shared: &["runtime-config.js", "ui-kit.js", "ports/transcript-port.js"],
+    },
+    ManagedModSpec {
         name: "reports",
         shared: &["runtime-config.js", "ui-kit.js", "ports/reports-port.js"],
     },

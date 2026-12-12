@@ -1,6 +1,8 @@
 use crate::error::CoreError;
 use crate::ports::FsPort;
-use crate::state::{ActivityReadMode, AgentsPanelMode, LonePaneHeaderMode, SidebarMode, ToastMode};
+use crate::state::{
+    ActivityReadMode, AgentsPanelMode, LonePaneHeaderMode, ReaderViewMode, SidebarMode, ToastMode,
+};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use std::collections::BTreeSet;
@@ -161,6 +163,26 @@ impl Default for SpacesWorkingConfig {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
+pub struct ReaderConfig {
+    pub default_mode: ReaderViewMode,
+    pub poll_working_ms: u64,
+    pub poll_idle_ms: u64,
+    pub history_lines: u32,
+}
+
+impl Default for ReaderConfig {
+    fn default() -> Self {
+        Self {
+            default_mode: ReaderViewMode::Tty,
+            poll_working_ms: 500,
+            poll_idle_ms: 2000,
+            history_lines: 240,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct HerdrModsConfig {
     pub enabled_mods: Vec<String>,
     pub layout: LayoutConfig,
@@ -171,6 +193,7 @@ pub struct HerdrModsConfig {
     pub signals: SignalsConfig,
     pub sidebar_flow: SidebarFlowConfig,
     pub spaces_working: SpacesWorkingConfig,
+    pub reader: ReaderConfig,
 }
 
 impl Default for HerdrModsConfig {
@@ -192,6 +215,7 @@ impl Default for HerdrModsConfig {
             signals: SignalsConfig::default(),
             sidebar_flow: SidebarFlowConfig::default(),
             spaces_working: SpacesWorkingConfig::default(),
+            reader: ReaderConfig::default(),
         }
     }
 }
@@ -202,6 +226,7 @@ pub fn effective_enabled_mods(cfg: &HerdrModsConfig) -> Vec<String> {
     match cfg.layout.sidebar_mode {
         SidebarMode::Flow => {
             set.insert("sidebar-flow".to_string());
+            set.insert("clean-reader".to_string());
         }
         SidebarMode::Split => {}
     }
@@ -228,6 +253,10 @@ pub fn runtime_config_json(cfg: &HerdrModsConfig) -> serde_json::Value {
     let read_mode = match cfg.spaces_working.activity_read_mode {
         ActivityReadMode::InProcessThenHc => "in_process_then_hc",
         ActivityReadMode::HcOnly => "hc_only",
+    };
+    let reader_default_mode = match cfg.reader.default_mode {
+        ReaderViewMode::Tty => "tty",
+        ReaderViewMode::Clean => "clean",
     };
     json!({
         "space_create": {
@@ -261,6 +290,12 @@ pub fn runtime_config_json(cfg: &HerdrModsConfig) -> serde_json::Value {
         "spaces_working": {
             "activity_read_mode": read_mode,
             "hide_bot_spaces": cfg.spaces_working.hide_bot_spaces,
+        },
+        "reader": {
+            "default_mode": reader_default_mode,
+            "poll_working_ms": cfg.reader.poll_working_ms,
+            "poll_idle_ms": cfg.reader.poll_idle_ms,
+            "history_lines": cfg.reader.history_lines,
         },
     })
 }

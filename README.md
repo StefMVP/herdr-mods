@@ -10,7 +10,8 @@ Sync mods, patch layouts, and manage shared ports and UI helpers from one TOML c
 - **Configurable Reports port.** `ReportProvider` reads recent reports via `FolioHttpReportAdapter` (configurable HTTP endpoint) and falls back to `FilesystemReportAdapter` across configured roots.
 - **Non-destructive layout patching.** Toggle muted toasts, hide or collapse the agents panel (`options.agents_panel` when an `agents` block exists), hide lone pane headers (`content.pane.lone`), and wire `link_handlers` on any layout JSON without losing custom fields.
 - **In-process terminal activity reads.** `spaces-working` and `sidebar-flow` read attached terminals via Herdr `0.1.20` `terminalRows()`, fall back to `hc read` for remote panes, and pause timers while the window is hidden.
-- **Optional zero-third-party layout (`layouts/minimal.json`).** Copy `layouts/minimal.json` into `~/.config/herdr-app/layouts/` to use native Herdr `0.1.20` Sheet corners, `sidebar-flow`, shipped `sheet-tabs` and `sheet-pane` (`lone: false`), `toast-muted`, and `folio-links` without third-party layouts.
+- **Optional zero-third-party layout (`layouts/minimal.json`).** Copy `layouts/minimal.json` into `~/.config/herdr-app/layouts/` to use a full-bleed square terminal canvas (`terminal_padding: [12, 16]`), `sidebar-flow`, top-right `Clean` | `TTY` toggle (`clean-reader`), shipped `sheet-tabs` and `sheet-pane` (`lone: false`), `toast-muted`, and `folio-links` without third-party layouts.
+- **Native Clean Reader / Raw TTY toggle (`clean-reader`).** Toggle any single-pane agent tab (`Claude Code`, `Codex`, `Antigravity`, `OpenCode`) between structured Markdown/tool-call reading and the live Raw TTY via `main-stack` (`layout.select`), with automatic Raw TTY fallback for interactive shells and split panes.
 - **Zero-flash muted notifications.** `toast-muted` closes notification overlays synchronously in `init()`.
 
 ## Mods
@@ -18,6 +19,7 @@ Sync mods, patch layouts, and manage shared ports and UI helpers from one TOML c
 | Mod | Role |
 | --- | --- |
 | `sidebar-flow` | Unified flowing sidebar (`Spaces`, `Bots`, `Reports`), gear-only footer, and event-only failure signal |
+| `clean-reader` | Top-right `Clean` / `TTY` toggle and native GPUI structured transcript reader with composer |
 | `reports` | Standalone Reports block powered by `ReportProvider` for custom split layouts |
 | `spaces-working` | Space list with theme-aware working-agent counts, worktree nesting, and multi-machine grouping |
 | `space-create` | New-space dialog with configurable quick folders and `AgentCatalogPort` discovery |
@@ -40,6 +42,7 @@ shared/
     bots-port.js            # bot state, space resolution, working counts, unread summary
     reports-port.js         # FolioHttpReportAdapter + FilesystemReportAdapter
     signals-port.js         # event-only FleetSignalAdapter + LandSignalAdapter
+    transcript-port.js      # Codex, Claude Code, Antigravity, OpenCode transcript parser & router
 ```
 
 `herdr-mods sync --apply` copies each mod's required `shared/` and `shared/ports/` modules atomically into `~/.config/herdr-app/mods/<mod>/` and verifies SHA-256 parity.
@@ -109,6 +112,12 @@ show_signals = true
 [spaces_working]
 activity_read_mode = "in_process_then_hc" # "in_process_then_hc" | "hc_only"
 hide_bot_spaces = true
+
+[reader]
+default_mode = "tty"          # "tty" | "clean"
+poll_working_ms = 500
+poll_idle_ms = 2000
+history_lines = 240
 ```
 
 <details>

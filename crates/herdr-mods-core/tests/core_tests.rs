@@ -118,8 +118,7 @@ fn layout_patch_idempotent_and_preserves_fields() {
     assert_eq!(patched["toast"], "toast-muted");
     assert_eq!(patched["options"]["agents_panel"]["kind"], "switch");
     assert_eq!(patched["options"]["agents_panel"]["default"], false);
-    assert_eq!(patched["options"]["lone_pane_header"]["kind"], "switch");
-    assert_eq!(patched["options"]["lone_pane_header"]["default"], false);
+    assert!(patched["options"].get("lone_pane_header").is_none());
     assert_eq!(patched["children"][0]["children"][1]["hidden"], true);
     assert_eq!(patched["children"][1]["pane"]["lone"], false);
     assert_eq!(
@@ -143,7 +142,7 @@ fn layout_patch_idempotent_and_preserves_fields() {
     assert_eq!(state3, LayoutPatchState::NeedsPatch);
     assert!(restored.get("toast").is_none());
     assert_eq!(restored["options"]["agents_panel"]["default"], true);
-    assert_eq!(restored["options"]["lone_pane_header"]["default"], true);
+    assert!(restored["options"].get("lone_pane_header").is_none());
     assert_eq!(restored["children"][1]["pane"]["lone"], true);
     assert!(
         restored["children"][0]["children"][1]
@@ -280,21 +279,41 @@ fn os_fs_adapter_real_tempdir_roundtrip() {
     assert!(checks.iter().all(|c| c.status == CheckStatus::Passed));
 
     // Verify optional minimal layout template parses and patches cleanly
+    // without emitting invalid Herdr 0.1.20 options.*.set entries.
     let minimal_path = repo.join("layouts/minimal.json");
     let minimal_bytes = fs.read_bytes(&minimal_path).expect("read minimal layout");
     let minimal_val: serde_json::Value =
         serde_json::from_slice(&minimal_bytes).expect("parse minimal layout");
     assert_eq!(minimal_val["toast"], "toast-muted");
     assert_eq!(minimal_val["link_handlers"], json!(["folio-links"]));
+    assert!(minimal_val.get("options").is_none());
+
+    let default_minimal_cfg = LayoutConfig::default();
+    let (unchanged_minimal, unchanged_state) =
+        patch_layout_json(&minimal_val, &default_minimal_cfg);
+    assert_eq!(unchanged_state, LayoutPatchState::AlreadyMatches);
+    assert!(unchanged_minimal.get("options").is_none());
+
     let show_cfg = LayoutConfig {
         lone_pane_header: LonePaneHeaderMode::Show,
         ..Default::default()
     };
     let (patched_minimal, state) = patch_layout_json(&minimal_val, &show_cfg);
     assert_eq!(state, LayoutPatchState::NeedsPatch);
+    assert!(patched_minimal.get("options").is_none());
     assert_eq!(
         patched_minimal["children"][1]["children"][1]["children"][0]["children"][0]["content"]["pane"]
             ["lone"],
         true
     );
+
+    // Stale options referencing absent nodes or non-look pane.lone are stripped.
+    let mut dirty_minimal = minimal_val;
+    dirty_minimal["options"] = json!({
+        "agents_panel": { "kind": "switch", "default": false },
+        "lone_pane_header": { "kind": "switch", "default": false }
+    });
+    let (cleaned_minimal, cleaned_state) = patch_layout_json(&dirty_minimal, &default_minimal_cfg);
+    assert_eq!(cleaned_state, LayoutPatchState::NeedsPatch);
+    assert!(cleaned_minimal.get("options").is_none());
 }

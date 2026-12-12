@@ -7,34 +7,6 @@
   "terminal_padding": [6, 18],
   "toast": "toast-muted",
   "link_handlers": ["folio-links"],
-  "options": {
-    "lone_pane_header": {
-      "kind": "switch",
-      "label": "Lone pane header",
-      "description": "Show the header bar when a tab has only one pane.",
-      "default": false,
-      "set": {
-        "off": {
-          "main": {
-            "content": {
-              "pane": {
-                "lone": false
-              }
-            }
-          }
-        },
-        "on": {
-          "main": {
-            "content": {
-              "pane": {
-                "lone": true
-              }
-            }
-          }
-        }
-      }
-    }
-  },
   "children": [
     {
       "id": "sidebar",

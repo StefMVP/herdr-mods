@@ -114,58 +114,43 @@ pub fn patch_layout_json(value: &Value, cfg: &LayoutConfig) -> (Value, LayoutPat
         }
     }
 
-    // 2. Agents panel & lone pane header options
-    let agents_default = match cfg.agents_panel {
-        AgentsPanelMode::Hidden => false,
-        AgentsPanelMode::Collapsible => true,
-    };
-    let agents_option = json!({
-        "kind": "switch",
-        "label": "Agents panel",
-        "description": "Show the agents list in the sidebar.",
-        "default": agents_default,
-        "set": {
-            "off": {
-                "agents": {
-                    "hidden": true
-                }
-            }
-        }
-    });
-
-    let lone_default = match cfg.lone_pane_header {
-        LonePaneHeaderMode::Hide => false,
-        LonePaneHeaderMode::Show => true,
-    };
-    let lone_option = json!({
-        "kind": "switch",
-        "label": "Lone pane header",
-        "description": "Show the header bar when a tab has only one pane.",
-        "default": lone_default,
-        "set": {
-            "off": {
-                "content": {
-                    "pane": {
-                        "lone": false
+    // 2. Agents panel option (only when an "agents" node exists; Herdr 0.1.20
+    // rejects unknown node ids in options.*.set) and strip any invalid
+    // options.lone_pane_header (Herdr 0.1.20 rejects non-look pane.lone in set).
+    let has_agents_node = has_node_id(&patched, "agents");
+    if let Some(root_mut) = patched.as_object_mut() {
+        if has_agents_node {
+            let agents_default = match cfg.agents_panel {
+                AgentsPanelMode::Hidden => false,
+                AgentsPanelMode::Collapsible => true,
+            };
+            let agents_option = json!({
+                "kind": "switch",
+                "label": "Agents panel",
+                "description": "Show the agents list in the sidebar.",
+                "default": agents_default,
+                "set": {
+                    "off": {
+                        "agents": {
+                            "hidden": true
+                        }
                     }
                 }
-            },
-            "on": {
-                "content": {
-                    "pane": {
-                        "lone": true
-                    }
-                }
+            });
+            let options = root_mut
+                .entry("options".to_string())
+                .or_insert_with(|| Value::Object(Map::new()));
+            if let Some(opt_obj) = options.as_object_mut() {
+                opt_obj.insert("agents_panel".to_string(), agents_option);
+                opt_obj.remove("lone_pane_header");
+            }
+        } else if let Some(opt_obj) = root_mut.get_mut("options").and_then(Value::as_object_mut) {
+            opt_obj.remove("agents_panel");
+            opt_obj.remove("lone_pane_header");
+            if opt_obj.is_empty() {
+                root_mut.remove("options");
             }
         }
-    });
-
-    let options = root
-        .entry("options".to_string())
-        .or_insert_with(|| Value::Object(Map::new()));
-    if let Some(opt_obj) = options.as_object_mut() {
-        opt_obj.insert("agents_panel".to_string(), agents_option);
-        opt_obj.insert("lone_pane_header".to_string(), lone_option);
     }
     patch_agents_node(&mut patched, cfg.agents_panel);
     patch_lone_pane_node(&mut patched, cfg.lone_pane_header);
@@ -181,4 +166,21 @@ pub fn patch_layout_json(value: &Value, cfg: &LayoutConfig) -> (Value, LayoutPat
         LayoutPatchState::NeedsPatch
     };
     (patched, state)
+}
+
+fn has_node_id(node: &Value, target_id: &str) -> bool {
+    let Some(obj) = node.as_object() else {
+        return false;
+    };
+    if obj.get("id").and_then(Value::as_str) == Some(target_id) {
+        return true;
+    }
+    if let Some(children) = obj.get("children").and_then(Value::as_array) {
+        for child in children {
+            if has_node_id(child, target_id) {
+                return true;
+            }
+        }
+    }
+    false
 }

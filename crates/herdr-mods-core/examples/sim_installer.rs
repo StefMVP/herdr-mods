@@ -244,14 +244,34 @@ fn main() -> ExitCode {
         .get("options")
         .and_then(|o| o.get("agents_panel"))
         .is_none()
-        || layout_val
-            .get("options")
-            .and_then(|o| o.get("lone_pane_header"))
-            .is_none()
     {
         return fail_invariant(
             "layout_patch_idempotent_and_non_destructive",
-            "agents_panel or lone_pane_header option missing",
+            "agents_panel option missing when agents node exists",
+        );
+    }
+    if layout_val
+        .get("options")
+        .and_then(|o| o.get("lone_pane_header"))
+        .is_some()
+    {
+        return fail_invariant(
+            "layout_patch_idempotent_and_non_destructive",
+            "invalid options.lone_pane_header must not be emitted",
+        );
+    }
+    let minimal_like = json!({
+        "id": "root",
+        "type": "row",
+        "children": [
+            { "id": "main", "type": "block", "content": { "tab": "active", "pane": {} } }
+        ]
+    });
+    let (minimal_patched, _) = patch_layout_json(&minimal_like, &cfg.layout);
+    if minimal_patched.get("options").is_some() {
+        return fail_invariant(
+            "layout_patch_idempotent_and_non_destructive",
+            "options block emitted for layout without agents node",
         );
     }
     let expected_lone = matches!(cfg.layout.lone_pane_header, LonePaneHeaderMode::Show);

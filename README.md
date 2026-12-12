@@ -10,6 +10,7 @@ Sync mods, patch layouts, and manage shared ports and UI helpers from one TOML c
 - **Configurable Reports port.** `ReportProvider` reads recent reports via `FolioHttpReportAdapter` (configurable HTTP endpoint) and falls back to `FilesystemReportAdapter` across configured roots.
 - **Non-destructive layout patching.** Toggle muted toasts, hide or collapse the agents panel, hide lone pane headers (`content.pane.lone` plus the `options.lone_pane_header` switch), and wire `link_handlers` on any layout JSON without losing custom fields.
 - **In-process terminal activity reads.** `spaces-working` and `sidebar-flow` read attached terminals via Herdr `0.1.20` `terminalRows()`, fall back to `hc read` for remote panes, and pause timers while the window is hidden.
+- **Optional zero-third-party layout (`layouts/minimal.json`).** Copy `layouts/minimal.json` into `~/.config/herdr-app/layouts/` to use native Herdr `0.1.20` Sheet corners, `sidebar-flow`, shipped `sheet-tabs` and `sheet-pane` (`lone: false`), `toast-muted`, and `folio-links` without third-party layouts.
 - **Zero-flash muted notifications.** `toast-muted` closes notification overlays synchronously in `init()`.
 
 ## Mods
@@ -132,4 +133,4 @@ herdr-mods check --repo .
 
 ## License
 
-Apache License 2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE) for attribution to `herdrdev/herdr-app` for the derived `spaces`, `agents`, and `toast` mod bases.
+Apache License 2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE) for attribution to `herdrdev/herdr-app` for the derived `spaces-working` and `agents-collapsible` mods.

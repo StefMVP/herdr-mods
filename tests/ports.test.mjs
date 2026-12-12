@@ -27,6 +27,7 @@ import {
   primarySignalAlert,
   shouldShowBotsSection,
   shouldShowReportsSection,
+  visibleSpaces,
 } from "../mods/sidebar-flow/main.js";
 
 test("ui-kit relativeAge handles seconds, minutes, hours, days, and invalid inputs without 'quiet'", () => {
@@ -188,6 +189,10 @@ test("agent-catalog-port prefers fleet clients and falls back to knownAgents", a
 
 test("sidebar-flow pure visibility helpers honor runtime config and data presence", () => {
   const cfg = parseRuntimeConfig(null);
+  assert.deepEqual(
+    visibleSpaces([{ id: "sp-1" }, { id: "bot-1" }], new Set(["bot-1"]), cfg).map(r => r.w.id),
+    ["sp-1"],
+  );
   assert.equal(shouldShowBotsSection(cfg, []), false);
   assert.equal(shouldShowBotsSection(cfg, [{ name: "ops" }]), true);
   assert.equal(shouldShowReportsSection(cfg, { kind: "empty" }), false);

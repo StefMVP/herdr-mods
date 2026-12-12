@@ -278,4 +278,21 @@ fn os_fs_adapter_real_tempdir_roundtrip() {
         .expect("check_repo_mods");
     assert_eq!(checks.len(), 9);
     assert!(checks.iter().all(|c| c.status == CheckStatus::Passed));
+
+    // Verify optional minimal layout template parses and patches cleanly
+    let minimal_path = repo.join("layouts/minimal.json");
+    let minimal_bytes = fs.read_bytes(&minimal_path).expect("read minimal layout");
+    let minimal_val: serde_json::Value =
+        serde_json::from_slice(&minimal_bytes).expect("parse minimal layout");
+    assert_eq!(minimal_val["toast"], "toast-muted");
+    assert_eq!(minimal_val["link_handlers"], json!(["folio-links"]));
+    let mut show_cfg = LayoutConfig::default();
+    show_cfg.lone_pane_header = LonePaneHeaderMode::Show;
+    let (patched_minimal, state) = patch_layout_json(&minimal_val, &show_cfg);
+    assert_eq!(state, LayoutPatchState::NeedsPatch);
+    assert_eq!(
+        patched_minimal["children"][1]["children"][1]["children"][0]["children"][0]["content"]["pane"]
+            ["lone"],
+        true
+    );
 }

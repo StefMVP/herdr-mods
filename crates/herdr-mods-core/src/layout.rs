@@ -27,17 +27,30 @@ fn patch_lone_pane_node(node: &mut Value, mode: LonePaneHeaderMode) {
     let Some(obj) = node.as_object_mut() else {
         return;
     };
-    if obj.get("id").and_then(Value::as_str) == Some("content") {
-        let show = match mode {
-            LonePaneHeaderMode::Hide => false,
-            LonePaneHeaderMode::Show => true,
-        };
-        let pane = obj
-            .entry("pane".to_string())
-            .or_insert_with(|| Value::Object(Map::new()));
-        if let Some(pane_obj) = pane.as_object_mut() {
-            pane_obj.insert("lone".to_string(), Value::Bool(show));
+    let show = match mode {
+        LonePaneHeaderMode::Hide => false,
+        LonePaneHeaderMode::Show => true,
+    };
+    match obj.get("id").and_then(Value::as_str) {
+        Some("content") => {
+            let pane = obj
+                .entry("pane".to_string())
+                .or_insert_with(|| Value::Object(Map::new()));
+            if let Some(pane_obj) = pane.as_object_mut() {
+                pane_obj.insert("lone".to_string(), Value::Bool(show));
+            }
         }
+        Some("main") => {
+            if let Some(content) = obj.get_mut("content").and_then(Value::as_object_mut) {
+                let pane = content
+                    .entry("pane".to_string())
+                    .or_insert_with(|| Value::Object(Map::new()));
+                if let Some(pane_obj) = pane.as_object_mut() {
+                    pane_obj.insert("lone".to_string(), Value::Bool(show));
+                }
+            }
+        }
+        _ => {}
     }
     if let Some(children) = obj.get_mut("children").and_then(Value::as_array_mut) {
         for child in children {

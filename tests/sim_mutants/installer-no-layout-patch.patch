@@ -1,7 +1,7 @@
 diff --git a/crates/herdr-mods-core/src/layout.rs b/crates/herdr-mods-core/src/layout.rs
 --- a/crates/herdr-mods-core/src/layout.rs
 +++ b/crates/herdr-mods-core/src/layout.rs
-@@ -82,5 +82,7 @@
+@@ -95,5 +95,7 @@
  #[must_use]
  pub fn patch_layout_json(value: &Value, cfg: &LayoutConfig) -> (Value, LayoutPatchState) {
      let mut patched = value.clone();

@@ -10,6 +10,7 @@ import {
   resolveFocusedTerminalTarget,
   stripAnsi,
   textDigest,
+  tokenizeProseEntities,
 } from "../shared/ports/transcript-port.js";
 import { activeMainStackChild, readPreferredMode } from "../mods/clean-reader/main.js";
 
@@ -19,16 +20,29 @@ test("transcript-port strips ANSI escape codes and resolves carriage returns", (
   assert.notEqual(textDigest("abc"), textDigest("abd"));
 });
 
-test("formatMarkdownWithEntities tints technical tokens without false positives on English words", () => {
-  const md = formatMarkdownWithEntities(
-    "That test then time ran on t7bv and mini2 with --allow-non-win (02f55594c) publishing ~/Work/a to :8767.",
-  );
-  assert.match(md, /`t7bv`/);
-  assert.match(md, /`mini2`/);
-  assert.match(md, /`--allow-non-win`/);
-  assert.match(md, /`02f55594c`/);
-  assert.match(md, /`:8767`/);
-  assert.doesNotMatch(md, /`that`|`test`|`then`|`time`/i);
+test("tokenizeProseEntities & formatMarkdownWithEntities highlight real entities (including 12-char SHAs, land #N, main, deploy_id: 12) without over-coloring English", () => {
+  const sample =
+    "Noted — land #34 (30b79abc08d4) and its follow-up #35 (2f080980) are already pulled on main and deployed live (deploy_id: 12, active). Passed 5/5 on Strand/Coast (+99.6s/ep). That test then time ran on t7bv and mini2 with --allow-non-win to :8767.";
+  const entities = tokenizeProseEntities(sample)
+    .filter(tok => tok.kind === "entity")
+    .map(tok => tok.text);
+  assert.deepEqual(entities, [
+    "land #34",
+    "30b79abc08d4",
+    "#35",
+    "2f080980",
+    "main",
+    "deploy_id: 12",
+    "t7bv",
+    "mini2",
+    "--allow-non-win",
+    ":8767",
+  ]);
+  const md = formatMarkdownWithEntities(sample);
+  assert.match(md, /\[land #34\]\(herdr-entity:item\)/);
+  assert.match(md, /\[30b79abc08d4\]\(herdr-entity:item\)/);
+  assert.match(md, /\[deploy_id: 12\]\(herdr-entity:item\)/);
+  assert.doesNotMatch(md, /\[(?:follow-up|that|test|then|time|active|5\/5|Strand\/Coast)\]\(herdr-entity/i);
 });
 
 test("transcript-port routes agent tabs to Clean Reader and shells/splits to Raw TTY", () => {

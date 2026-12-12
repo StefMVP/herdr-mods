@@ -52,45 +52,82 @@ const PROSE_ENTITY_RE = new RegExp(
   [
     "https?:\\/\\/[^\\s<)]+",
     "`[^`]+`",
-    "(?:~|\\/(?:tmp|mnt|home|Users|var|etc))\\/[\\w./:+-]+",
+    "(?:~|\\/(?:tmp|mnt|home|Users|var|etc|usr|opt|inbox|settings|reports|t))\\/[\\w./:+-]*",
+    "\\/(?:inbox|settings|reports)\\b",
+    "\\b(?:origin|upstream|feat|fix|chore|docs|refactor|perf|scripts|src|crates|shared|mods|web|test|tests|server|layouts|reports|local-reports|herdr-mobile|herdr-mods|apps|packages|cmd|internal|pkg|lib|rust|bin)\\/[a-zA-Z0-9_./-]+\\b",
+    "\\b[a-zA-Z][a-zA-Z0-9_.-]*\\/[a-zA-Z0-9_.-]+\\/[a-zA-Z0-9_./-]+\\b",
+    "\\b[a-zA-Z][a-zA-Z0-9_.-]*\\/[a-zA-Z0-9_.-]+\\.(?:rs|ts|tsx|js|mjs|py|md|csv|json|bin|html|toml|css|sh|yml|yaml|txt)\\b",
     "(?:^|(?<=[\\s(\\[,]))--[a-z][a-z0-9-]+(?:=[^\\s,);]+)?",
     ":\\d{4,5}\\b",
-    "\\b(?:vcr-lint\\s+PASS|SIM_AUTHENTIC|ACCEPT|REJECT)\\b",
+    "\\b(?:ACCEPT|REJECT|PASS|FAIL)\\b",
+    "\\b[A-Z][A-Z0-9]+(?:_[A-Z0-9]+)+\\b",
+    "\\b(?:land|PR|deploy)\\s+#\\d+\\b",
+    "#[0-9]{1,5}\\b",
     "\\bt(?=[0-9a-z]*\\d)[0-9a-z]{3}\\b(?=[^a-zA-Z0-9_-]|$)",
-    "\\b(?:mini[12]|spark[1-4](?:\\.\\.4)?|GB10)\\b",
-    "#[0-9]{2,5}\\b",
-    "\\b(?=[0-9a-f]*\\d)(?=[0-9a-f]*[a-f])[0-9a-f]{7,10}…?(?=[\\s,).:]|$)",
-    "\\b[\\w-]+\\.(?:rs|ts|tsx|js|mjs|py|md|csv|json|lxvcr|bin|html|toml)\\b",
+    "\\b(?:mini[12]|spark[1-4](?:\\.\\.4)?)\\b",
+    "\\b(?=[0-9a-f]*\\d)(?=[0-9a-f]*[a-f])[0-9a-f]{7,12}…?(?=[\\s,).:\\]]|$)",
+    "\\b[a-z][a-z0-9]*(?:_[a-z0-9]+)+\\b(?:\\s*[:=]+\\s*[\\w./-]+)?",
+    "\\b[a-z][a-z0-9-]*=[\\w./+-]+\\b",
+    "(?:^|(?<=[\\s(\\[,]))\\.[a-z][a-z0-9_-]{2,}\\b",
+    "\\b[\\w-]+\\.(?:rs|ts|tsx|js|mjs|py|md|csv|json|bin|html|toml|css|sh)\\b",
+    "\\b(?:herdr|repo|sim|fleet|land|agent|clean|sidebar|toast|folio|space|design|test|file|actions)-[a-z0-9-]+\\b",
+    "\\b[A-Z][a-z]+[A-Z][A-Za-z0-9]*(?:::[A-Za-z0-9_]+)?\\b",
+    "(?<=\\b(?:on|into|from|to|pull|pulled on|branch|checkout)\\s+)(?:main|master)\\b",
   ].join("|"),
   "g",
 );
 
 /**
- * Formats prose for GPUI TextView.markdown with AG-style inline code tinting on technical tokens
+ * Splits prose into plain text, clickable URLs, and subtle technical entity spans.
+ * @param {string} text
+ * @returns {Array<{ kind: "plain" | "link" | "entity" | "warn"; text: string; href?: string }>}
+ */
+export function tokenizeProseEntities(text) {
+  const src = String(text ?? "");
+  /** @type {Array<{ kind: "plain" | "link" | "entity" | "warn"; text: string; href?: string }>} */
+  const tokens = [];
+  let last = 0;
+  for (const m of src.matchAll(PROSE_ENTITY_RE)) {
+    const idx = m.index ?? 0;
+    if (idx > last) tokens.push({ kind: "plain", text: src.slice(last, idx) });
+    const raw = m[0];
+    if (/^https?:\/\//.test(raw)) {
+      const cleanHref = raw.replace(/[.,;:)\]]+$/, "");
+      const trail = raw.slice(cleanHref.length);
+      tokens.push({ kind: "link", text: cleanHref, href: cleanHref });
+      if (trail) tokens.push({ kind: "plain", text: trail });
+    } else if (raw.startsWith("`") && raw.endsWith("`")) {
+      tokens.push({ kind: "entity", text: raw.slice(1, -1) });
+    } else if (raw === "REJECT") {
+      tokens.push({ kind: "warn", text: raw });
+    } else {
+      tokens.push({ kind: "entity", text: raw });
+    }
+    last = idx + raw.length;
+  }
+  if (last < src.length) tokens.push({ kind: "plain", text: src.slice(last) });
+  return tokens;
+}
+
+/**
+ * Formats prose for GPUI TextView.markdown with real accent-blue entity highlights
+ * (using inert `herdr-entity:` links so GPUI tints them with the theme link/accent color)
  * and escaped `~/` so GFM never turns paired tildes into strikethrough.
  * @param {string} text
  * @returns {string}
  */
 export function formatMarkdownWithEntities(text) {
-  let out = "";
-  let last = 0;
-  for (const m of String(text ?? "").matchAll(PROSE_ENTITY_RE)) {
-    const idx = m.index ?? 0;
-    if (idx > last) {
-      out += text.slice(last, idx).replace(/(^|[\s(])~(?=\/)/g, "$1\\~");
-    }
-    const raw = m[0];
-    if (/^https?:\/\//.test(raw) || (raw.startsWith("`") && raw.endsWith("`"))) {
-      out += raw;
-    } else {
-      out += `\`${raw}\``;
-    }
-    last = idx + raw.length;
-  }
-  if (last < text.length) {
-    out += text.slice(last).replace(/(^|[\s(])~(?=\/)/g, "$1\\~");
-  }
-  return out;
+  return tokenizeProseEntities(text)
+    .map(tok => {
+      const safe = tok.text.replace(/(^|[\s(])~(?=\/)/g, "$1\\~");
+      if (tok.kind === "link") return `[${safe}](${tok.href})`;
+      if (tok.kind === "entity" || tok.kind === "warn") {
+        const label = safe.replace(/([\[\]])/g, "\\$1");
+        return `[${label}](herdr-entity:item)`;
+      }
+      return safe;
+    })
+    .join("");
 }
 
 /**
@@ -268,6 +305,18 @@ export function resolveDesktopView(preferredMode, target) {
     return { stackChild: "main", reason: "interactive_tty", canUseClean: false, adapterId: "generic" };
   }
   return { stackChild: "reader", reason: "agent_clean", canUseClean: true, adapterId: target.adapterId };
+}
+
+/**
+ * Splits an action label into its leading AG-style verb ("Ran", "Explored", "Edited", "Running", etc.) and trailing detail.
+ * @param {string} label
+ * @returns {{ verb: string; rest: string }}
+ */
+export function splitActionVerb(label) {
+  const s = String(label ?? "").trim();
+  const m = s.match(/^(Blocked by hook|Fleet wakes?|Waited for terminal|(?:\d+\s+tool calls\s*·\s*)?(?:Running|Ran|Explored|Edited|Editing|Wrote|Writing|Added|Deleted|Updated|Read|Reading|Listed|Checked|Checking|Searched|Searching|Bash|Glob|Grep|Task|WebFetch|Fetch))\b(.*)$/i);
+  if (!m) return { verb: "", rest: s };
+  return { verb: m[1].trim(), rest: m[2] };
 }
 
 /** @param {string} p */

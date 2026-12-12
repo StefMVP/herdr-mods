@@ -48,6 +48,10 @@ Native UI mods, minimal layout, and Rust sync CLI for [Herdr](https://github.com
 - **One calm sidebar.** Spaces, Bots, and recent Reports scroll together with zero drawer juggling.
 - **One declarative config.** A single TOML file syncs mods, patches your layout, and checks drift.
 
+## Works with your phone
+
+Pair with [herdr-mobile](https://github.com/StefMVP/herdr-mobile) for the same Clean Reader, unified inbox, voice replies, and reports on your phone over Tailscale.
+
 ## Quick start
 
 Requires Rust 1.85+ and [Herdr](https://github.com/herdrdev/herdr-app) `0.1.20+` (Linux or macOS).

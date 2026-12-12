@@ -10,103 +10,31 @@ import {
   readTextFile, home, shared, setShared, checking,
 } from "herdr";
 
-import { ActivityScreens, SCREEN_INTERVAL, SCREEN_MAX_AGE, countBySpace, workingUnits } from "./activity.js";
-import { desktopThread, screenTarget, SCREEN_KEY } from "./desktop-activity.js";
+import { ActivityScreens, SCREEN_INTERVAL } from "./activity.js";
+import {
+  SCREEN_KEY,
+  readScreen,
+  rowsToText,
+  screenStateSignature,
+  screenTarget,
+  shouldPublishScreens,
+} from "./desktop-activity.js";
 import { expandHome, loadRuntimeConfig, parseRuntimeConfig } from "./runtime-config.js";
+import {
+  findLayoutNode,
+  isSidebarNarrow,
+  sectionHeading,
+  workingBadge,
+} from "./ui-kit.js";
+import { workingCountsBySpace } from "./ports/bots-port.js";
 
-const TERMINAL_TAIL_ROWS = 40;
+export { readScreen, rowsToText, screenStateSignature, shouldPublishScreens };
+
 const FALLBACK = 60000;
-
-export function rowsToText(result) {
-  if (!result || !Array.isArray(result.rows)) return "";
-  const lines = [];
-  let current = "";
-  for (const row of result.rows) {
-    const cells = Array.isArray(row?.cells) ? row.cells : [];
-    const chunk = cells.map(c => (c && typeof c.text === "string" && c.text.length > 0 ? c.text : " ")).join("");
-    current += chunk;
-    if (!row?.wrapped) {
-      lines.push(current.trimEnd());
-      current = "";
-    }
-  }
-  if (current) lines.push(current.trimEnd());
-  return lines.join("\n");
-}
-
-export async function readScreen(address, mode = "in_process_then_hc", terminalRowsFn = terminalRows, hcFn = hc) {
-  if (mode !== "hc_only" && typeof terminalRowsFn === "function") {
-    try {
-      const probe = terminalRowsFn(address, 0, 1);
-      if (probe && typeof probe.total === "number") {
-        if (probe.total === 0) return { how: "screen", complete: true, text: "" };
-        const count = Math.min(TERMINAL_TAIL_ROWS, probe.total);
-        const from = Math.max(0, probe.total - count);
-        const page = from === 0 && Array.isArray(probe.rows) && probe.rows.length >= count
-          ? probe
-          : terminalRowsFn(address, from, count);
-        if (page) return { how: "screen", complete: true, text: rowsToText(page) };
-      }
-    } catch {
-      // Fall back to hc read on any host error.
-    }
-  }
-  const result = await hcFn(["read", address, "--json"]);
-  return result.code === 0 ? JSON.parse(result.stdout) : null;
-}
-
-export function screenStateSignature(samples) {
-  const keys = Object.keys(samples ?? {}).sort();
-  return JSON.stringify(keys.map(k => {
-    const s = samples[k];
-    return [k, s?.revision ?? null, s?.observation ?? null];
-  }));
-}
-
-const ACTIVE_OBSERVATIONS = new Set(["working", "working-composer", "waiting", "waiting-composer", "blocked"]);
-
-function isActiveObservation(obs) {
-  if (!obs) return false;
-  return Boolean(obs.forks > 0 || ACTIVE_OBSERVATIONS.has(obs.activity));
-}
-
-export function shouldPublishScreens(prev, next, now, { allowRefresh = true, maxAge = SCREEN_MAX_AGE, refreshWindow = SCREEN_INTERVAL } = {}) {
-  if (screenStateSignature(prev) !== screenStateSignature(next)) return true;
-  if (!allowRefresh) return false;
-  for (const [address, sample] of Object.entries(next ?? {})) {
-    if (!isActiveObservation(sample?.observation)) continue;
-    const prevStarted = prev?.[address]?.started ?? -Infinity;
-    if (sample.started > prevStarted && now - prevStarted >= maxAge - refreshWindow) return true;
-  }
-  return false;
-}
-
-function find(node, id) {
-  if (node?.id === id) return node;
-  for (const child of node?.children ?? []) {
-    const found = find(child, id);
-    if (found) return found;
-  }
-  return null;
-}
-
-const narrow = () => (find(layout(), "sidebar")?.size?.px ?? Infinity) < 160;
+const narrow = () => isSidebarNarrow(layout());
 
 export function workingCounts(sp, listed, all, screens) {
-  const shown = new Map(listed.map(a => [a.address, a]));
-  const map = new Map(all.map(t => [t.address, t]));
-  for (const a of listed) if (!map.has(a.address)) map.set(a.address, { ...a, state: "live" });
-  const now = Date.now();
-  return countBySpace(sp, [...map.values()].map(t => {
-    const a = shown.get(t.address);
-    const target = screenTarget(t);
-    const thread = desktopThread(t, a?.status, screens.get(target, now), !!a);
-    return {
-      address: t.address, parent: t.parent, paneSpace: a?.space,
-      labelSpace: t.labels?.["herdr.space"] ?? t.labels?.["herdr.task.space"] ?? t.labels?.["herdr.lead.space"],
-      units: workingUnits(thread),
-    };
-  }));
+  return workingCountsBySpace(sp, listed, all, screens, Date.now());
 }
 
 function place(s, ps) {
@@ -403,7 +331,7 @@ export default class Spaces extends View {
   ordered() {
     const sp = spaces(), ps = panes();
     const hideBots = this.config?.spaces_working?.hide_bot_spaces !== false;
-    const botSpaceIds = hideBots && find(layout(), "bots") ? this.botSpaceIds : null;
+    const botSpaceIds = hideBots && findLayoutNode(layout(), "bots") ? this.botSpaceIds : null;
     const ready = (w) => this.shown.has(w.id) || where(w, ps) in this.git || Date.now() - (this.born[w.id] ??= Date.now()) > 1500;
     for (const w of sp) if (!this.shown.has(w.id) && ready(w)) this.shown.add(w.id);
     const list = sp.map((w, i) => ({ w, i, g: this.git[where(w, ps)] ?? null }))
@@ -554,7 +482,7 @@ export default class Spaces extends View {
           .gap(8)
           .items_center()
           .when(Boolean(tree), el => el.pl(20))
-          .child(this.badge(w))
+          .child(this.badge(w, t))
           .child(div().min_w(0).max_w(150).truncate().text_color(t.foreground).child(w.name))
           .child(g ? this.gitTail(g, tree, w.name, t) : div().flex_1())
           .when(kids > 0, el => el.child(div().id(foldId).h(20).min_w(20).px(4).gap(3).flex_none().flex().items_center().justify_center().rounded(4)
@@ -572,12 +500,10 @@ export default class Spaces extends View {
       );
   }
 
-  badge(w) {
+  badge(w, t) {
     const count = this.working.get(w.id) ?? 0;
     const label = `${w.name}: ${count} working agent${count === 1 ? "" : "s"} (all tabs and descendants)`;
-    return h_flex().id(`space-working-${w.id}`).min_w(24).h(20).px(3).rounded(5).flex_none().items_center().justify_center()
-      .bg(count ? "#237a45" : "#62676f").text_size(12).font_bold().text_color("#ffffff")
-      .tooltip(label).accessibility_label(label).child(String(count));
+    return workingBadge(`space-working-${w.id}`, label, count, t);
   }
 
   compact({ w }, t) {
@@ -586,7 +512,7 @@ export default class Spaces extends View {
       .when(w.active, el => el.bg(t.raised)).hover(el => el.bg(t.hover))
       .on_click(() => run("space.select", { id: w.id }))
       .on_mouse_down("right", () => this.menu(w))
-      .child(this.badge(w))
+      .child(this.badge(w, t))
       .when(w.status === "blocked" || w.status === "done", el => el.child(div().text_size(8).text_color(t[w.status]).child("●")));
   }
 
@@ -599,11 +525,11 @@ export default class Spaces extends View {
     const t = theme();
     const collapsed = narrow();
     this.working = workingCounts(spaces(), agents(), terminals(), this.agentScreens);
+    const addBtn = div().id("space-new").size(26).flex_none().flex().items_center().justify_center().rounded(6)
+      .role("button").accessibility_label("New space").hover(s => s.bg(t.hover).text_color(t.foreground))
+      .on_click(() => this.newSpace()).child(svg("mods/workspace-chrome/plus.svg").size(14));
     return v_flex().size_full().min_h(0).bg(t.chrome).text_size(13)
-      .child(h_flex().id("spaces-heading").h(32).flex_none().pl(collapsed ? 2 : 16).pr(collapsed ? 2 : 10).items_center().justify_between().text_size(12).font_medium().text_color(t.dim)
-        .when(!collapsed, el => el.child(div().text_color(t.muted).child("Spaces")))
-        .child(div().id("space-new").size(26).flex_none().flex().items_center().justify_center().rounded(6).role("button").accessibility_label("New space").hover(s => s.bg(t.hover).text_color(t.foreground))
-          .on_click(() => this.newSpace()).child(svg("mods/workspace-chrome/plus.svg").size(14))))
+      .child(sectionHeading("spaces-heading", "Spaces", addBtn, t, { collapsed }))
       .child(v_flex().id("space-list").flex_1().min_h(0).overflow_y_scroll()
         .on_mouse_up("left", (_e, cx) => { this.pressed = null; cx.notify(); })
         .child(v_flex().id("space-content").w_full().flex_none().px(collapsed ? 2 : 8).pb(8)

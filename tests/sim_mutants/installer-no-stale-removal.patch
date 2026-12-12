@@ -1,8 +1,8 @@
 diff --git a/crates/herdr-mods-core/src/sync.rs b/crates/herdr-mods-core/src/sync.rs
 --- a/crates/herdr-mods-core/src/sync.rs
 +++ b/crates/herdr-mods-core/src/sync.rs
-@@ -431,7 +431,6 @@
-         for entry in fs.list_dir(&target_dir)? {
+@@ -493,7 +493,6 @@
+         for entry in existing_files {
              if !expected.contains_key(&entry) && !HERDR_GENERATED_FILES.contains(&entry.as_str()) {
                  let stale = target_dir.join(entry);
 -                fs.remove_entry(&stale)?;

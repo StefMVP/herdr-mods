@@ -18,24 +18,58 @@ pub struct ManagedModSpec {
 
 pub const MANAGED_MODS: &[ManagedModSpec] = &[
     ManagedModSpec {
+        name: "sidebar-flow",
+        shared: &[
+            "activity.js",
+            "desktop-activity.js",
+            "runtime-config.js",
+            "ui-kit.js",
+            "ports/bots-port.js",
+            "ports/reports-port.js",
+            "ports/signals-port.js",
+        ],
+    },
+    ManagedModSpec {
+        name: "reports",
+        shared: &["runtime-config.js", "ui-kit.js", "ports/reports-port.js"],
+    },
+    ManagedModSpec {
         name: "spaces-working",
-        shared: &["activity.js", "desktop-activity.js", "runtime-config.js"],
+        shared: &[
+            "activity.js",
+            "desktop-activity.js",
+            "runtime-config.js",
+            "ui-kit.js",
+            "ports/bots-port.js",
+        ],
     },
     ManagedModSpec {
         name: "space-create",
-        shared: &["runtime-config.js"],
+        shared: &["runtime-config.js", "ports/agent-catalog-port.js"],
     },
     ManagedModSpec {
         name: "bots",
-        shared: &["activity.js", "desktop-activity.js", "runtime-config.js"],
+        shared: &[
+            "activity.js",
+            "desktop-activity.js",
+            "runtime-config.js",
+            "ui-kit.js",
+            "ports/bots-port.js",
+        ],
     },
     ManagedModSpec {
         name: "bot-config",
-        shared: &["runtime-config.js"],
+        shared: &["runtime-config.js", "ports/agent-catalog-port.js"],
     },
     ManagedModSpec {
         name: "agents-collapsible",
-        shared: &["activity.js", "desktop-activity.js", "tree.js", "name.js"],
+        shared: &[
+            "activity.js",
+            "desktop-activity.js",
+            "tree.js",
+            "name.js",
+            "ui-kit.js",
+        ],
     },
     ManagedModSpec {
         name: "toast-muted",
@@ -43,7 +77,7 @@ pub const MANAGED_MODS: &[ManagedModSpec] = &[
     },
     ManagedModSpec {
         name: "folio-links",
-        shared: &["runtime-config.js"],
+        shared: &["runtime-config.js", "ui-kit.js"],
     },
 ];
 
@@ -116,6 +150,28 @@ fn find_mod_spec(name: &str) -> Result<&'static ManagedModSpec, CoreError> {
         .ok_or_else(|| CoreError::UnknownMod(name.to_string()))
 }
 
+fn list_relative_files(
+    fs: &dyn FsPort,
+    root: &Path,
+    prefix: &str,
+    out: &mut Vec<String>,
+) -> Result<(), CoreError> {
+    for entry in fs.list_dir(root)? {
+        let path = root.join(&entry);
+        let rel = if prefix.is_empty() {
+            entry
+        } else {
+            format!("{prefix}/{entry}")
+        };
+        if fs.is_file(&path) {
+            out.push(rel);
+        } else if fs.is_dir(&path) {
+            list_relative_files(fs, &path, &rel, out)?;
+        }
+    }
+    Ok(())
+}
+
 fn expected_mod_files(
     fs: &dyn FsPort,
     repo_dir: &Path,
@@ -126,11 +182,11 @@ fn expected_mod_files(
         return Err(CoreError::MissingSource(mod_dir));
     }
     let mut files = BTreeMap::new();
-    for entry in fs.list_dir(&mod_dir)? {
-        let src = mod_dir.join(&entry);
-        if fs.is_file(&src) {
-            files.insert(entry, fs.read_bytes(&src)?);
-        }
+    let mut rel_files = Vec::new();
+    list_relative_files(fs, &mod_dir, "", &mut rel_files)?;
+    for rel in rel_files {
+        let src = mod_dir.join(&rel);
+        files.insert(rel, fs.read_bytes(&src)?);
     }
     for shared_name in spec.shared {
         let shared_path = repo_dir.join("shared").join(shared_name);
@@ -279,9 +335,10 @@ pub fn inspect_status(
                 drifted_files.push(filename.clone());
             }
         }
-        let existing_entries = fs.list_dir(&target_dir)?;
+        let mut existing_files = Vec::new();
+        list_relative_files(fs, &target_dir, "", &mut existing_files)?;
         let mut extra_files = Vec::new();
-        for entry in existing_entries {
+        for entry in existing_files {
             if !expected.contains_key(&entry) && !HERDR_GENERATED_FILES.contains(&entry.as_str()) {
                 extra_files.push(entry);
             }
@@ -351,7 +408,9 @@ pub fn plan_sync(
         }
 
         if fs.is_dir(&target_dir) {
-            for entry in fs.list_dir(&target_dir)? {
+            let mut existing_files = Vec::new();
+            list_relative_files(fs, &target_dir, "", &mut existing_files)?;
+            for entry in existing_files {
                 if !expected.contains_key(&entry)
                     && !HERDR_GENERATED_FILES.contains(&entry.as_str())
                 {
@@ -429,7 +488,9 @@ pub fn apply_sync(
             }
         }
 
-        for entry in fs.list_dir(&target_dir)? {
+        let mut existing_files = Vec::new();
+        list_relative_files(fs, &target_dir, "", &mut existing_files)?;
+        for entry in existing_files {
             if !expected.contains_key(&entry) && !HERDR_GENERATED_FILES.contains(&entry.as_str()) {
                 let stale = target_dir.join(entry);
                 fs.remove_entry(&stale)?;

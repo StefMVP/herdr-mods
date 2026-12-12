@@ -3,7 +3,18 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 
 const REPO_ROOT = path.resolve(import.meta.dirname, "..");
-const SHARED_FILES = new Set(["activity.js", "desktop-activity.js", "runtime-config.js", "tree.js", "name.js"]);
+const SHARED_FILES = new Set([
+  "activity.js",
+  "desktop-activity.js",
+  "runtime-config.js",
+  "tree.js",
+  "name.js",
+  "ui-kit.js",
+  "ports/agent-catalog-port.js",
+  "ports/bots-port.js",
+  "ports/reports-port.js",
+  "ports/signals-port.js",
+]);
 
 registerHooks({
   resolve(specifier, context, nextResolve) {
@@ -11,9 +22,9 @@ registerHooks({
       return { url: "herdr-virtual:" + specifier, shortCircuit: true };
     }
     if (specifier.startsWith("./") && context.parentURL && context.parentURL.includes("/mods/")) {
-      const base = specifier.slice(2);
-      if (SHARED_FILES.has(base)) {
-        return { url: pathToFileURL(path.join(REPO_ROOT, "shared", base)).href, shortCircuit: true };
+      const rel = specifier.slice(2);
+      if (SHARED_FILES.has(rel)) {
+        return { url: pathToFileURL(path.join(REPO_ROOT, "shared", rel)).href, shortCircuit: true };
       }
     }
     return nextResolve(specifier, context);
@@ -24,17 +35,16 @@ registerHooks({
         format: "module",
         shortCircuit: true,
         source: `
-          class El {
-            size() { return this; }
-            opacity() { return this; }
-            child() { return this; }
-            children() { return this; }
-            when() { return this; }
-          }
+          const makeEl = () => new Proxy({}, {
+            get(_target, prop) {
+              if (prop === "then") return undefined;
+              return () => makeEl();
+            },
+          });
           export class View {}
-          export const div = () => new El();
-          export const svg = () => new El();
-          export const image = () => new El();
+          export const div = () => makeEl();
+          export const svg = () => makeEl();
+          export const image = () => makeEl();
         `,
       };
     }
@@ -43,15 +53,16 @@ registerHooks({
         format: "module",
         shortCircuit: true,
         source: `
-          class El {
-            child() { return this; }
-            children() { return this; }
-            when() { return this; }
-          }
-          export const v_flex = () => new El();
-          export const h_flex = () => new El();
+          const makeEl = () => new Proxy({}, {
+            get(_target, prop) {
+              if (prop === "then") return undefined;
+              return () => makeEl();
+            },
+          });
+          export const v_flex = () => makeEl();
+          export const h_flex = () => makeEl();
           export const InputState = { new: (o) => ({ value: () => o?.value ?? "", set_value() {}, on() {}, focus() {} }) };
-          export const Input = { new: () => new El() };
+          export const Input = { new: () => makeEl() };
         `,
       };
     }
@@ -77,6 +88,7 @@ registerHooks({
           export const focused = () => host().focused?.() ?? null;
           export const layout = () => host().layout?.() ?? null;
           export const theme = () => host().theme?.() ?? {};
+          export const updates = () => host().updates?.() ?? { app: { ready: false } };
           export const window = () => host().window ? host().window() : { platform: "linux", visible: true, active: true };
           export const shared = (k) => host().shared?.(k) ?? null;
           export const setShared = (k, v) => host().setShared?.(k, v) ?? null;

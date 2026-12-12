@@ -1,6 +1,6 @@
 {
   "place": "none",
-  "title": "Folio link handler",
+  "title": "Report link handler",
   "link_handlers": [
     {
       "kind": "file",

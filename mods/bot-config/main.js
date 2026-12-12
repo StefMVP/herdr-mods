@@ -5,62 +5,22 @@ import {
   exec, readTextFile, shared, closeOverlay, theme, checking,
 } from "herdr";
 import { loadRuntimeConfig, parseRuntimeConfig } from "./runtime-config.js";
+import {
+  clientsFromFleet,
+  clientsFromKnownAgents,
+  loadAgentCatalog,
+  resolveClient,
+} from "./ports/agent-catalog-port.js";
+
+export { clientsFromFleet, clientsFromKnownAgents };
+export const matchAgentKey = resolveClient;
 
 const RECENTS = "space-create.folders";
-const CLIENT_LABELS = {
-  agy: "AG",
-  antigravity: "AG",
-  claude: "Claude",
-  codex: "Codex",
-  cursor: "Cursor",
-  opencode: "OpenCode",
-  pi: "Pi",
-};
-
 const NOTIFY_POLICIES = [
   { key: "only_if_actionable", label: "Only if needed" },
   { key: "on_outcome", label: "On outcome" },
   { key: "always", label: "Always" },
 ];
-
-export function clientsFromFleet(raw) {
-  if (!Array.isArray(raw)) return [];
-  const out = [];
-  for (const c of raw) {
-    if (!c || !c.id || c.id.endsWith("-headless")) continue;
-    if (c.enabled === false || c.installed === false) continue;
-    const executable = c.executable || c.id;
-    const argv = c.id === "agy" && c.default_model
-      ? [executable, "--model", c.default_model]
-      : [executable];
-    out.push({
-      key: c.id,
-      aliases: Array.isArray(c.aliases) ? c.aliases : [],
-      label: CLIENT_LABELS[c.id] ?? c.id,
-      argv,
-    });
-  }
-  return out;
-}
-
-export function clientsFromKnownAgents(list) {
-  if (!Array.isArray(list)) return [];
-  return list
-    .filter(a => a && a.key && a.installed !== false)
-    .map(a => ({
-      key: a.key,
-      aliases: [a.key],
-      label: CLIENT_LABELS[a.key] ?? a.name ?? a.key,
-      argv: Array.isArray(a.run) && a.run.length ? a.run : [a.key],
-    }));
-}
-
-export function matchAgentKey(cmd, clients) {
-  if (!cmd || !Array.isArray(clients) || clients.length === 0) return clients?.[0]?.key ?? "";
-  const hit = clients.find(c =>
-    c.key === cmd || c.argv[0] === cmd || (c.aliases ?? []).includes(cmd));
-  return hit ? hit.key : clients[0].key;
-}
 
 export function recentFolders(sharedFolders, spaceList) {
   return [...new Set([
@@ -114,21 +74,10 @@ export default class BotConfig extends View {
   }
 
   async loadClients() {
-    let list = [];
-    try {
-      const res = await exec("fleet", ["clients", "--json"], { timeout: 5000 });
-      if (res.code === 0 && res.stdout.trim()) {
-        list = clientsFromFleet(JSON.parse(res.stdout));
-      }
-    } catch (_) {}
-    if (list.length === 0) {
-      try {
-        list = clientsFromKnownAgents(await knownAgents());
-      } catch (_) {}
-    }
+    const list = await loadAgentCatalog({ execFn: exec, knownAgentsFn: knownAgents });
     if (this.phase !== "closed") {
       this.clients = list;
-      this.agentKey = matchAgentKey(this.pendingAgentCmd || this.agentKey, list);
+      this.agentKey = resolveClient(this.pendingAgentCmd || this.agentKey, list);
     }
   }
 
@@ -303,7 +252,7 @@ export default class BotConfig extends View {
           .child(label("Role / Instructions (ROLE.md)"))
           .child(field(this.role)),
       )
-      .when(this.phase === "error" && Boolean(this.error), el => el.child(div().text_size(12).text_color("#cf222e").child(this.error)))
+      .when(this.phase === "error" && Boolean(this.error), el => el.child(div().text_size(12).text_color(t.blocked).child(this.error)))
       .child(
         h_flex().justify_end().gap(8).pt(4)
           .child(this.btn("bc-cancel", "Cancel", () => this.cancel()))

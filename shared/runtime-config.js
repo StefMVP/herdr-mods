@@ -15,6 +15,22 @@ export const DEFAULT_RUNTIME_CONFIG = Object.freeze({
     folio_url: "http://127.0.0.1:4173",
     roots: ["~/Notes"],
   },
+  reports: {
+    enabled: true,
+    limit: 5,
+    api_url: "http://127.0.0.1:7795/api/reports",
+    viewer_url: "http://127.0.0.1:7795",
+    roots: ["~/Notes"],
+  },
+  signals: {
+    enabled: true,
+    poll_ms: 30_000,
+  },
+  sidebar_flow: {
+    show_reports: true,
+    show_bots: true,
+    show_signals: true,
+  },
   spaces_working: {
     activity_read_mode: "in_process_then_hc",
     hide_bot_spaces: true,
@@ -36,6 +52,28 @@ export function expandHome(rawPath, homeDir) {
 }
 
 /**
+ * @param {unknown} list
+ * @param {readonly string[]} fallback
+ * @returns {string[]}
+ */
+function parseStringList(list, fallback) {
+  return Array.isArray(list)
+    ? list.filter(r => typeof r === "string" && r.trim()).map(r => r.trim())
+    : [...fallback];
+}
+
+/**
+ * @param {unknown} raw
+ * @param {string} fallback
+ * @returns {string}
+ */
+function parseUrl(raw, fallback) {
+  return typeof raw === "string" && raw.trim()
+    ? raw.trim().replace(/\/+$/, "")
+    : fallback;
+}
+
+/**
  * Parses `.herdr-mods-config.json` text and merges safe defaults.
  * @param {string | null | undefined} text
  */
@@ -52,6 +90,9 @@ export function parseRuntimeConfig(text) {
   const sc = parsed?.space_create ?? {};
   const bots = parsed?.bots ?? {};
   const folio = parsed?.folio_links ?? {};
+  const reports = parsed?.reports ?? {};
+  const signals = parsed?.signals ?? {};
+  const flow = parsed?.sidebar_flow ?? {};
   const sw = parsed?.spaces_working ?? {};
 
   const quickFolders = Array.isArray(sc.quick_folders)
@@ -60,9 +101,13 @@ export function parseRuntimeConfig(text) {
         .map(f => ({ label: f.label.trim(), path: f.path.trim() }))
     : DEFAULT_RUNTIME_CONFIG.space_create.quick_folders.map(f => ({ ...f }));
 
-  const roots = Array.isArray(folio.roots)
-    ? folio.roots.filter(r => typeof r === "string" && r.trim()).map(r => r.trim())
-    : [...DEFAULT_RUNTIME_CONFIG.folio_links.roots];
+  const folioRoots = parseStringList(folio.roots, DEFAULT_RUNTIME_CONFIG.folio_links.roots);
+  const reportRoots = parseStringList(reports.roots, folioRoots);
+  const rawLimit = Number(reports.limit);
+  const reportLimit = Number.isFinite(rawLimit) && rawLimit >= 1 ? Math.min(50, Math.floor(rawLimit)) : DEFAULT_RUNTIME_CONFIG.reports.limit;
+
+  const rawPoll = Number(signals.poll_ms);
+  const pollMs = Number.isFinite(rawPoll) && rawPoll >= 5000 ? Math.floor(rawPoll) : DEFAULT_RUNTIME_CONFIG.signals.poll_ms;
 
   const activityReadMode = sw.activity_read_mode === "hc_only" ? "hc_only" : "in_process_then_hc";
 
@@ -82,10 +127,24 @@ export function parseRuntimeConfig(text) {
         : DEFAULT_RUNTIME_CONFIG.bots.cli,
     },
     folio_links: {
-      folio_url: typeof folio.folio_url === "string" && folio.folio_url.trim()
-        ? folio.folio_url.trim().replace(/\/+$/, "")
-        : DEFAULT_RUNTIME_CONFIG.folio_links.folio_url,
-      roots,
+      folio_url: parseUrl(folio.folio_url, DEFAULT_RUNTIME_CONFIG.folio_links.folio_url),
+      roots: folioRoots,
+    },
+    reports: {
+      enabled: typeof reports.enabled === "boolean" ? reports.enabled : DEFAULT_RUNTIME_CONFIG.reports.enabled,
+      limit: reportLimit,
+      api_url: parseUrl(reports.api_url, DEFAULT_RUNTIME_CONFIG.reports.api_url),
+      viewer_url: parseUrl(reports.viewer_url, DEFAULT_RUNTIME_CONFIG.reports.viewer_url),
+      roots: reportRoots,
+    },
+    signals: {
+      enabled: typeof signals.enabled === "boolean" ? signals.enabled : DEFAULT_RUNTIME_CONFIG.signals.enabled,
+      poll_ms: pollMs,
+    },
+    sidebar_flow: {
+      show_reports: typeof flow.show_reports === "boolean" ? flow.show_reports : DEFAULT_RUNTIME_CONFIG.sidebar_flow.show_reports,
+      show_bots: typeof flow.show_bots === "boolean" ? flow.show_bots : DEFAULT_RUNTIME_CONFIG.sidebar_flow.show_bots,
+      show_signals: typeof flow.show_signals === "boolean" ? flow.show_signals : DEFAULT_RUNTIME_CONFIG.sidebar_flow.show_signals,
     },
     spaces_working: {
       activity_read_mode: activityReadMode,

@@ -1,6 +1,8 @@
-// Herdr 0.1.17+ link handler: opens local HTML/Markdown files under configured roots in Folio.
+// Herdr 0.1.17+ link handler: opens local HTML/Markdown files under configured roots
+// in the configured report viewer (supporting both `reports` and legacy `folio_links` config).
 import { appHome, checking, exec, home, readTextFile, window } from "herdr";
 import { expandHome, loadRuntimeConfig } from "./runtime-config.js";
+import { openExternalTarget } from "./ui-kit.js";
 
 function normalizePosix(input) {
   const parts = input.split("/");
@@ -17,11 +19,11 @@ function normalizePosix(input) {
 }
 
 /**
- * Pure link resolver for Folio.
+ * Pure report link resolver.
  * Returns `{ action: "open", target: string }` when the clicked file matches a configured root,
  * or `{ action: "pass" }` otherwise.
  */
-export function resolveFolioLink(click, config, homeDir) {
+export function resolveReportLink(click, config, homeDir) {
   if (!click || click.link?.kind !== "file") return { action: "pass" };
   if (click.source?.machine) return { action: "pass" };
 
@@ -39,10 +41,18 @@ export function resolveFolioLink(click, config, homeDir) {
     return { action: "pass" };
   }
 
-  const roots = config?.folio_links?.roots ?? [];
-  const baseUrl = (config?.folio_links?.folio_url ?? "").replace(/\/+$/, "");
+  const roots = [
+    ...(config?.reports?.roots ?? []),
+    ...(config?.folio_links?.roots ?? []),
+  ];
+  const uniqueRoots = [...new Set(roots)];
+  const baseUrl = (
+    config?.folio_links?.folio_url
+    || config?.reports?.viewer_url
+    || ""
+  ).replace(/\/+$/, "");
 
-  for (const rawRoot of roots) {
+  for (const rawRoot of uniqueRoots) {
     const expanded = expandHome(rawRoot, homeDir);
     if (!expanded || !expanded.startsWith("/")) continue;
     const normRoot = normalizePosix(expanded);
@@ -61,18 +71,14 @@ export function resolveFolioLink(click, config, homeDir) {
   return { action: "pass" };
 }
 
+// Backwards-compatible export alias.
+export const resolveFolioLink = resolveReportLink;
+
 export async function handleLink(click) {
   if (checking()) return "pass";
   const cfg = await loadRuntimeConfig(readTextFile, appHome());
-  const decision = resolveFolioLink(click, cfg, home());
+  const decision = resolveReportLink(click, cfg, home());
   if (decision.action !== "open") return "pass";
-
-  const platform = window()?.platform ?? "linux";
-  const opener = platform === "macos" ? "open" : "xdg-open";
-  try {
-    const res = await exec(opener, [decision.target], { timeout: 5000 });
-    return res.code === 0 ? "handled" : "pass";
-  } catch {
-    return "pass";
-  }
+  const ok = await openExternalTarget(decision.target, exec, window()?.platform ?? "linux");
+  return ok ? "handled" : "pass";
 }

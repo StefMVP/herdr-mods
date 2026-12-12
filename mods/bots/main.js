@@ -8,61 +8,22 @@ import {
   appHome, spaces, agents, terminals, run, openOverlay, closeOverlay,
   props, exec, readTextFile, shared, home, theme, watchFolder, checking,
 } from "herdr";
-import { countBySpace, workingUnits } from "./activity.js";
-import { desktopObservation, desktopThread, SCREEN_KEY } from "./desktop-activity.js";
+import { SCREEN_KEY } from "./desktop-activity.js";
 import { expandHome, loadRuntimeConfig, parseRuntimeConfig } from "./runtime-config.js";
+import { sectionHeading, unreadDot, workingBadge } from "./ui-kit.js";
+import {
+  botRelativeTime,
+  botSummaryLine,
+  botTooltip,
+  parseBotState,
+  resolveBotSpace,
+  workingCountsBySpace,
+} from "./ports/bots-port.js";
+
+export { botTooltip, parseBotState, resolveBotSpace };
 
 export function workingCounts(sp, listed, all, screenSamples = shared(SCREEN_KEY)) {
-  const shown = new Map(listed.map(a => [a.address, a]));
-  const records = new Map(all.map(t => [t.address, t]));
-  for (const a of listed) if (!records.has(a.address)) records.set(a.address, { ...a, state: "live" });
-  const now = Date.now();
-  return countBySpace(sp, [...records.values()].map(t => {
-    const a = shown.get(t.address);
-    const screen = desktopObservation(t, screenSamples?.[t.address], now);
-    const thread = desktopThread(t, a?.status, screen, !!a);
-    return {
-      address: t.address,
-      parent: t.parent,
-      paneSpace: a?.space,
-      labelSpace: t.labels?.["herdr.space"],
-      units: workingUnits(thread),
-    };
-  }));
-}
-
-export function parseBotState(raw) {
-  if (!raw || typeof raw !== "object") return [];
-  if (Array.isArray(raw.bots)) return raw.bots;
-  if (raw.bots && typeof raw.bots === "object") {
-    const order = Array.isArray(raw.order) && raw.order.length
-      ? raw.order
-      : Array.isArray(raw.bot_names) && raw.bot_names.length
-        ? raw.bot_names
-        : Object.keys(raw.bots);
-    const seen = new Set();
-    const list = [];
-    for (const name of [...order, ...Object.keys(raw.bots)]) {
-      if (seen.has(name) || !(name in raw.bots)) continue;
-      seen.add(name);
-      list.push({ name, ...(raw.bots[name] ?? {}) });
-    }
-    return list;
-  }
-  return [];
-}
-
-export function resolveBotSpace(bot, sp) {
-  return sp.find(s => s.id === bot.space_id) ?? null;
-}
-
-export function botTooltip(bot, count) {
-  const parts = [bot.name];
-  if (count > 0) parts.push(`${count} working`);
-  if (bot.paused) parts.push("paused");
-  if (bot.summary) parts.push(bot.summary);
-  if (bot.last_run_at) parts.push(`last: ${bot.last_run_at.replace("T", " ").slice(0, 16)}`);
-  return parts.join(" · ");
+  return workingCountsBySpace(sp, listed, all, screenSamples, Date.now());
 }
 
 export default class Bots extends View {
@@ -210,23 +171,20 @@ export default class Bots extends View {
       })));
   }
 
-  badge(bot, count) {
-    const label = `${bot.name}: ${count} working agent${count === 1 ? "" : "s"}`;
-    return h_flex().id(`bot-working-${bot.name}`).min_w(24).h(20).px(3).rounded(5).flex_none().items_center().justify_center()
-      .bg(count ? "#237a45" : "#62676f").text_size(12).font_bold().text_color("#ffffff")
-      .tooltip(label).accessibility_label(label).child(String(count));
-  }
-
-  row(bot, i, sp, counts, t) {
+  row(bot, i, sp, counts, now, t) {
     const space = resolveBotSpace(bot, sp);
     const count = space ? (counts.get(space.id) ?? 0) : 0;
     const active = Boolean(space?.active);
     const unread = Boolean(bot.unread);
+    const age = botRelativeTime(bot, count, now);
+    const summary = botSummaryLine(bot);
     const nameColor = (unread || count > 0 || active) ? t.foreground : t.muted;
+    const badgeLabel = `${bot.name}: ${count} working agent${count === 1 ? "" : "s"}`;
     return v_flex()
       .relative()
       .id(`bot-${bot.name}`)
-      .h(30)
+      .min_h(30)
+      .py(summary ? 5 : 0)
       .flex_none()
       .px(8)
       .justify_center()
@@ -264,21 +222,31 @@ export default class Bots extends View {
       .on_mouse_down("right", () => this.menu(bot))
       .child(
         h_flex().w_full().min_w(0).gap(8).items_center()
-          .child(this.badge(bot, count))
+          .child(workingBadge(`bot-working-${bot.name}`, badgeLabel, count, t))
           .child(
             div().flex_1().min_w(0).truncate().text_color(nameColor)
               .when(unread, el => el.font_semibold())
               .child(bot.name),
           )
-          .when(unread, el => el.child(div().id(`bot-unread-${bot.name}`).size(7).rounded_full().flex_none().bg("#0969da"))),
-      );
+          .when(unread, el => el.child(unreadDot(`bot-unread-${bot.name}`, t)))
+          .when(Boolean(age), el => el.child(div().flex_none().text_size(11).text_color(t.dim).child(age))),
+      )
+      .when(Boolean(summary), el => el.child(
+        div().pl(32).pt(2).text_size(11.5).text_color(t.muted).truncate().child(summary),
+      ));
   }
 
   render() {
     const t = theme();
     if (props()?.botMenu) return this.renderMenu(props().botMenu, t);
     const sp = spaces();
+    const now = Date.now();
     const counts = workingCounts(sp, agents(), terminals());
+    const addBtn = div().id("bots-new").size(24).flex_none().flex().items_center().justify_center().rounded(6)
+      .role("button").accessibility_label("New bot")
+      .hover(s => s.bg(t.hover).text_color(t.foreground))
+      .on_click(() => this.openConfig(null))
+      .child(svg("mods/workspace-chrome/plus.svg").size(13));
     return v_flex()
       .id("bots-root")
       .size_full()
@@ -287,22 +255,11 @@ export default class Bots extends View {
       .border_t(1)
       .border_color(t.border)
       .text_size(13)
-      .child(
-        h_flex().id("bots-heading").h(31).flex_none().pl(16).pr(10).items_center().justify_between()
-          .text_size(12).font_medium().text_color(t.muted)
-          .child(div().child("Bots"))
-          .child(
-            div().id("bots-new").size(24).flex_none().flex().items_center().justify_center().rounded(6)
-              .role("button").accessibility_label("New bot")
-              .hover(s => s.bg(t.hover).text_color(t.foreground))
-              .on_click(() => this.openConfig(null))
-              .child(svg("mods/workspace-chrome/plus.svg").size(13)),
-          ),
-      )
+      .child(sectionHeading("bots-heading", "Bots", addBtn, t))
       .child(
         v_flex().id("bots-list").flex_1().min_h(0).overflow_y_scroll().px(8).pb(6)
           .on_mouse_up("left", (_e, cx) => { this.pressed = null; this.over = null; cx.notify(); })
-          .children(this.bots.map((bot, i) => this.row(bot, i, sp, counts, t))),
+          .children(this.bots.map((bot, i) => this.row(bot, i, sp, counts, now, t))),
       );
   }
 }

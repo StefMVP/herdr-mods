@@ -1,6 +1,6 @@
 use crate::error::CoreError;
 use crate::ports::FsPort;
-use crate::state::{ActivityReadMode, AgentsPanelMode, ToastMode};
+use crate::state::{ActivityReadMode, AgentsPanelMode, LonePaneHeaderMode, SidebarMode, ToastMode};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use std::collections::BTreeSet;
@@ -18,6 +18,8 @@ pub struct LayoutConfig {
     pub target: Option<String>,
     pub agents_panel: AgentsPanelMode,
     pub toast_mode: ToastMode,
+    pub lone_pane_header: LonePaneHeaderMode,
+    pub sidebar_mode: SidebarMode,
     pub link_handlers: Vec<String>,
 }
 
@@ -27,6 +29,8 @@ impl Default for LayoutConfig {
             target: None,
             agents_panel: AgentsPanelMode::Hidden,
             toast_mode: ToastMode::Muted,
+            lone_pane_header: LonePaneHeaderMode::Hide,
+            sidebar_mode: SidebarMode::Split,
             link_handlers: vec!["folio-links".to_string()],
         }
     }
@@ -85,6 +89,62 @@ impl Default for FolioLinksConfig {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
+pub struct ReportsConfig {
+    pub enabled: bool,
+    pub limit: usize,
+    pub api_url: String,
+    pub viewer_url: String,
+    pub roots: Vec<String>,
+}
+
+impl Default for ReportsConfig {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            limit: 5,
+            api_url: "http://127.0.0.1:7795/api/reports".to_string(),
+            viewer_url: "http://127.0.0.1:7795".to_string(),
+            roots: vec!["~/Notes".to_string()],
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SignalsConfig {
+    pub enabled: bool,
+    pub poll_ms: u64,
+}
+
+impl Default for SignalsConfig {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            poll_ms: 30_000,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SidebarFlowConfig {
+    pub show_reports: bool,
+    pub show_bots: bool,
+    pub show_signals: bool,
+}
+
+impl Default for SidebarFlowConfig {
+    fn default() -> Self {
+        Self {
+            show_reports: true,
+            show_bots: true,
+            show_signals: true,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct SpacesWorkingConfig {
     pub activity_read_mode: ActivityReadMode,
     pub hide_bot_spaces: bool,
@@ -107,6 +167,9 @@ pub struct HerdrModsConfig {
     pub space_create: SpaceCreateConfig,
     pub bots: BotsConfig,
     pub folio_links: FolioLinksConfig,
+    pub reports: ReportsConfig,
+    pub signals: SignalsConfig,
+    pub sidebar_flow: SidebarFlowConfig,
     pub spaces_working: SpacesWorkingConfig,
 }
 
@@ -125,6 +188,9 @@ impl Default for HerdrModsConfig {
             space_create: SpaceCreateConfig::default(),
             bots: BotsConfig::default(),
             folio_links: FolioLinksConfig::default(),
+            reports: ReportsConfig::default(),
+            signals: SignalsConfig::default(),
+            sidebar_flow: SidebarFlowConfig::default(),
             spaces_working: SpacesWorkingConfig::default(),
         }
     }
@@ -133,6 +199,12 @@ impl Default for HerdrModsConfig {
 #[must_use]
 pub fn effective_enabled_mods(cfg: &HerdrModsConfig) -> Vec<String> {
     let mut set: BTreeSet<String> = cfg.enabled_mods.iter().cloned().collect();
+    match cfg.layout.sidebar_mode {
+        SidebarMode::Flow => {
+            set.insert("sidebar-flow".to_string());
+        }
+        SidebarMode::Split => {}
+    }
     match cfg.layout.agents_panel {
         AgentsPanelMode::Collapsible => {
             set.insert("agents-collapsible".to_string());
@@ -169,6 +241,22 @@ pub fn runtime_config_json(cfg: &HerdrModsConfig) -> serde_json::Value {
         "folio_links": {
             "folio_url": cfg.folio_links.folio_url,
             "roots": cfg.folio_links.roots,
+        },
+        "reports": {
+            "enabled": cfg.reports.enabled,
+            "limit": cfg.reports.limit,
+            "api_url": cfg.reports.api_url,
+            "viewer_url": cfg.reports.viewer_url,
+            "roots": cfg.reports.roots,
+        },
+        "signals": {
+            "enabled": cfg.signals.enabled,
+            "poll_ms": cfg.signals.poll_ms,
+        },
+        "sidebar_flow": {
+            "show_reports": cfg.sidebar_flow.show_reports,
+            "show_bots": cfg.sidebar_flow.show_bots,
+            "show_signals": cfg.sidebar_flow.show_signals,
         },
         "spaces_working": {
             "activity_read_mode": read_mode,

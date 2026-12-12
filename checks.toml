@@ -6,7 +6,7 @@ quiet_pass = true
 
 [check.node-tests]
 tier = "pre-submit"
-run = "node --import ./tests/herdr-loader.mjs --test tests/activity.test.mjs tests/mods.test.mjs"
+run = "node --import ./tests/herdr-loader.mjs --test tests/activity.test.mjs tests/mods.test.mjs tests/ports.test.mjs"
 inputs = ["shared/**", "mods/**", "tests/**"]
 
 [check.repo-guard]

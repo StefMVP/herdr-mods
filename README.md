@@ -1,27 +1,47 @@
 # herdr-mods
 
 **Curated mod pack and Rust CLI installer for [Herdr](https://github.com/herdrdev/herdr-app).**
-Sync mods, patch layouts, and manage shared helpers from one TOML config.
+Sync mods, patch layouts, and manage shared ports and UI helpers from one TOML config.
 
 ## Why
 
-- **Single source of truth for shared helpers.** Canonical `shared/*.js` modules sync atomically into every mod that imports them.
-- **Non-destructive layout patching.** Toggle muted toasts, hide or collapse the agents panel, and wire `link_handlers` on any layout JSON without losing custom fields.
-- **In-process terminal activity reads.** `spaces-working` reads attached terminals via Herdr `0.1.20` `terminalRows()` and falls back to `hc read` for remote panes, pausing timers when the window is hidden.
+- **Ports, adapters, and one UI kit.** Shared `shared/ui-kit.js` and `shared/ports/*.js` modules eliminate duplicated helpers and hardcoded colors; every badge, dot, and heading derives from the active Herdr theme.
+- **Flowing minimal sidebar (`sidebar-flow`).** One unified scrollable vertical stack (`Spaces` -> `Bots` -> `Reports`) with a pinned `32px` gear-only footer and an event-only Fleet/Land failure signal that renders nothing when healthy.
+- **Configurable Reports port.** `ReportProvider` reads recent reports via `FolioHttpReportAdapter` (configurable HTTP endpoint) and falls back to `FilesystemReportAdapter` across configured roots.
+- **Non-destructive layout patching.** Toggle muted toasts, hide or collapse the agents panel, hide lone pane headers (`content.pane.lone` plus the `options.lone_pane_header` switch), and wire `link_handlers` on any layout JSON without losing custom fields.
+- **In-process terminal activity reads.** `spaces-working` and `sidebar-flow` read attached terminals via Herdr `0.1.20` `terminalRows()`, fall back to `hc read` for remote panes, and pause timers while the window is hidden.
 - **Zero-flash muted notifications.** `toast-muted` closes notification overlays synchronously in `init()`.
-- **Configurable personal defaults.** Quick folders, bot state paths, and Folio link roots live in `~/.config/herdr-mods/config.toml` rather than mod source code.
 
 ## Mods
 
 | Mod | Role |
 | --- | --- |
-| `spaces-working` | Space list with working-agent counts, worktree nesting, and multi-machine grouping |
-| `space-create` | New-space dialog with configurable quick folders and agent discovery |
-| `bots` | Dedicated Bots sidebar panel with working counts and unread indicators |
+| `sidebar-flow` | Unified flowing sidebar (`Spaces`, `Bots`, `Reports`), gear-only footer, and event-only failure signal |
+| `reports` | Standalone Reports block powered by `ReportProvider` for custom split layouts |
+| `spaces-working` | Space list with theme-aware working-agent counts, worktree nesting, and multi-machine grouping |
+| `space-create` | New-space dialog with configurable quick folders and `AgentCatalogPort` discovery |
+| `bots` | Dedicated Bots sidebar panel with working counts, relative age, and unread 1-line summaries |
 | `bot-config` | Dialog to create and edit bot definitions and schedules |
 | `agents-collapsible` | Optional collapsible agents panel grouped by space or priority |
 | `toast-muted` | Synchronous notification overlay suppressor |
-| `folio-links` | Herdr `link_handlers` mod that opens local Markdown and HTML files under configured roots in Folio |
+| `folio-links` | Herdr `link_handlers` mod that opens local Markdown and HTML files under configured roots |
+
+## Architecture
+
+```text
+shared/
+  ui-kit.js                 # workingBadge, unreadDot, relativeAge, findLayoutNode, sectionHeading
+  runtime-config.js         # .herdr-mods-config.json parser with safe defaults
+  activity.js               # terminal activity classifier and working-unit counter
+  desktop-activity.js       # in-process terminalRows() + hc read screen sampler
+  ports/
+    agent-catalog-port.js   # fleet clients + knownAgents fallback
+    bots-port.js            # bot state, space resolution, working counts, unread summary
+    reports-port.js         # FolioHttpReportAdapter + FilesystemReportAdapter
+    signals-port.js         # event-only FleetSignalAdapter + LandSignalAdapter
+```
+
+`herdr-mods sync --apply` copies each mod's required `shared/` and `shared/ports/` modules atomically into `~/.config/herdr-app/mods/<mod>/` and verifies SHA-256 parity.
 
 ## Quick start
 
@@ -54,6 +74,8 @@ enabled_mods = [
 target = "main.json"
 agents_panel = "hidden"       # "hidden" | "collapsible"
 toast_mode = "muted"          # "muted" | "default"
+lone_pane_header = "hide"     # "hide" | "show"
+sidebar_mode = "split"        # "split" | "flow"
 link_handlers = ["folio-links"]
 
 [space_create]
@@ -67,9 +89,21 @@ path = "~/Work"
 state_dir = "~/.local/share/herdr-bots"
 cli = "herdr-bot"
 
-[folio_links]
-folio_url = "http://127.0.0.1:4173"
+[reports]
+enabled = true
+limit = 5
+api_url = "http://127.0.0.1:7795/api/reports"
+viewer_url = "http://127.0.0.1:7795"
 roots = ["~/Notes"]
+
+[signals]
+enabled = true
+poll_ms = 30000
+
+[sidebar_flow]
+show_reports = true
+show_bots = true
+show_signals = true
 
 [spaces_working]
 activity_read_mode = "in_process_then_hc" # "in_process_then_hc" | "hc_only"

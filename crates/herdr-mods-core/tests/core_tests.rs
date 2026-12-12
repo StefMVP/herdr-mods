@@ -1,9 +1,10 @@
 use herdr_mods_core::{
     ActivityReadMode, AgentsPanelMode, CheckStatus, CoreError, FsPort, HerdrModsConfig,
-    InMemoryChecker, InstallOp, LayoutConfig, LayoutPatchState, MemFsAdapter, ModSyncState,
-    OsFsAdapter, QuickFolder, RUNTIME_CONFIG_FILENAME, SharedParityState, ToastMode, apply_sync,
-    check_repo_mods, default_config_toml, effective_enabled_mods, inspect_status, load_config,
-    patch_layout_json, plan_sync, prune_view_json, runtime_config_json,
+    InMemoryChecker, InstallOp, LayoutConfig, LayoutPatchState, LonePaneHeaderMode, MemFsAdapter,
+    ModSyncState, OsFsAdapter, QuickFolder, RUNTIME_CONFIG_FILENAME, SharedParityState,
+    SidebarMode, ToastMode, apply_sync, check_repo_mods, default_config_toml,
+    effective_enabled_mods, inspect_status, load_config, patch_layout_json, plan_sync,
+    prune_view_json, runtime_config_json,
 };
 use serde_json::json;
 use std::collections::BTreeSet;
@@ -16,6 +17,11 @@ fn seed_repo(fs: &MemFsAdapter, repo: &Path) {
         "tree.js",
         "name.js",
         "runtime-config.js",
+        "ui-kit.js",
+        "ports/agent-catalog-port.js",
+        "ports/bots-port.js",
+        "ports/reports-port.js",
+        "ports/signals-port.js",
     ] {
         fs.seed_file(
             repo.join("shared").join(shared),
@@ -23,6 +29,8 @@ fn seed_repo(fs: &MemFsAdapter, repo: &Path) {
         );
     }
     for (mod_name, entry) in [
+        ("sidebar-flow", "main.js"),
+        ("reports", "main.js"),
         ("spaces-working", "main.js"),
         ("space-create", "main.js"),
         ("bots", "main.js"),
@@ -50,13 +58,16 @@ fn config_roundtrip_and_effective_mods() {
 
     let mods_hidden = effective_enabled_mods(&parsed);
     assert!(!mods_hidden.contains(&"agents-collapsible".to_string()));
+    assert!(!mods_hidden.contains(&"sidebar-flow".to_string()));
     assert!(mods_hidden.contains(&"toast-muted".to_string()));
     assert!(mods_hidden.contains(&"folio-links".to_string()));
 
-    let mut collapsible = parsed.clone();
-    collapsible.layout.agents_panel = AgentsPanelMode::Collapsible;
-    let mods_collapsible = effective_enabled_mods(&collapsible);
-    assert!(mods_collapsible.contains(&"agents-collapsible".to_string()));
+    let mut flow = parsed.clone();
+    flow.layout.agents_panel = AgentsPanelMode::Collapsible;
+    flow.layout.sidebar_mode = SidebarMode::Flow;
+    let mods_flow = effective_enabled_mods(&flow);
+    assert!(mods_flow.contains(&"agents-collapsible".to_string()));
+    assert!(mods_flow.contains(&"sidebar-flow".to_string()));
 
     let rt = runtime_config_json(&parsed);
     assert_eq!(
@@ -64,6 +75,9 @@ fn config_roundtrip_and_effective_mods() {
         "in_process_then_hc"
     );
     assert_eq!(rt["space_create"]["quick_folders"][0]["label"], "Work");
+    assert_eq!(rt["reports"]["limit"], 5);
+    assert_eq!(rt["signals"]["poll_ms"], 30_000);
+    assert_eq!(rt["sidebar_flow"]["show_reports"], true);
 }
 
 #[test]
@@ -80,6 +94,10 @@ fn layout_patch_idempotent_and_preserves_fields() {
                     { "id": "spaces", "type": "block" },
                     { "id": "agents", "type": "block", "size": { "px": 32 } }
                 ]
+            },
+            {
+                "id": "content",
+                "type": "pane"
             }
         ],
         "link_handlers": ["custom-handler"]
@@ -89,6 +107,8 @@ fn layout_patch_idempotent_and_preserves_fields() {
         target: Some("main.json".to_string()),
         agents_panel: AgentsPanelMode::Hidden,
         toast_mode: ToastMode::Muted,
+        lone_pane_header: LonePaneHeaderMode::Hide,
+        sidebar_mode: SidebarMode::Flow,
         link_handlers: vec!["folio-links".to_string()],
     };
 
@@ -98,7 +118,10 @@ fn layout_patch_idempotent_and_preserves_fields() {
     assert_eq!(patched["toast"], "toast-muted");
     assert_eq!(patched["options"]["agents_panel"]["kind"], "switch");
     assert_eq!(patched["options"]["agents_panel"]["default"], false);
+    assert_eq!(patched["options"]["lone_pane_header"]["kind"], "switch");
+    assert_eq!(patched["options"]["lone_pane_header"]["default"], false);
     assert_eq!(patched["children"][0]["children"][1]["hidden"], true);
+    assert_eq!(patched["children"][1]["pane"]["lone"], false);
     assert_eq!(
         patched["link_handlers"],
         json!(["folio-links", "custom-handler"])
@@ -112,12 +135,16 @@ fn layout_patch_idempotent_and_preserves_fields() {
         target: Some("main.json".to_string()),
         agents_panel: AgentsPanelMode::Collapsible,
         toast_mode: ToastMode::Default,
+        lone_pane_header: LonePaneHeaderMode::Show,
+        sidebar_mode: SidebarMode::Split,
         link_handlers: vec![],
     };
     let (restored, state3) = patch_layout_json(&patched, &cfg_default);
     assert_eq!(state3, LayoutPatchState::NeedsPatch);
     assert!(restored.get("toast").is_none());
     assert_eq!(restored["options"]["agents_panel"]["default"], true);
+    assert_eq!(restored["options"]["lone_pane_header"]["default"], true);
+    assert_eq!(restored["children"][1]["pane"]["lone"], true);
     assert!(
         restored["children"][0]["children"][1]
             .get("hidden")
@@ -159,6 +186,8 @@ fn sync_lifecycle_drift_stale_cleanup_and_fault_recovery() {
 
     let mut cfg = HerdrModsConfig::default();
     cfg.layout.target = Some("personal.json".to_string());
+    cfg.layout.sidebar_mode = SidebarMode::Flow;
+    cfg.enabled_mods.push("reports".to_string());
     cfg.spaces_working.activity_read_mode = ActivityReadMode::HcOnly;
     cfg.space_create.quick_folders.push(QuickFolder {
         label: "Docs".to_string(),
@@ -167,7 +196,7 @@ fn sync_lifecycle_drift_stale_cleanup_and_fault_recovery() {
 
     fs.seed_file(
         app_home.join("layouts/personal.json"),
-        b"{\"id\":\"root\",\"type\":\"row\",\"children\":[{\"id\":\"agents\",\"type\":\"block\"}]}\n"
+        b"{\"id\":\"root\",\"type\":\"row\",\"children\":[{\"id\":\"agents\",\"type\":\"block\"},{\"id\":\"content\",\"type\":\"pane\"}]}\n"
             .to_vec(),
     );
     fs.seed_file(
@@ -210,6 +239,8 @@ fn sync_lifecycle_drift_stale_cleanup_and_fault_recovery() {
             .all(|s| s.state == SharedParityState::InSync)
     );
     assert!(fs.is_file(&app_home.join("mods").join(RUNTIME_CONFIG_FILENAME)));
+    assert!(fs.is_file(&app_home.join("mods/sidebar-flow/ports/reports-port.js")));
+    assert!(fs.is_file(&app_home.join("mods/reports/ports/reports-port.js")));
     assert!(fs.is_file(&app_home.join("mods/toast-muted/gpui-kit.d.ts")));
     assert!(!fs.is_file(&app_home.join("mods/toast-muted/stale-extra.js")));
 
@@ -245,6 +276,6 @@ fn os_fs_adapter_real_tempdir_roundtrip() {
     let staging = tempfile::tempdir().expect("staging");
     let checks = check_repo_mods(&fs, &InMemoryChecker::passing(), &repo, staging.path())
         .expect("check_repo_mods");
-    assert_eq!(checks.len(), 7);
+    assert_eq!(checks.len(), 9);
     assert!(checks.iter().all(|c| c.status == CheckStatus::Passed));
 }

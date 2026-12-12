@@ -1,5 +1,5 @@
 use crate::config::LayoutConfig;
-use crate::state::{AgentsPanelMode, LayoutPatchState, ToastMode};
+use crate::state::{AgentsPanelMode, LayoutPatchState, LonePaneHeaderMode, ToastMode};
 use serde_json::{Map, Value, json};
 
 fn patch_agents_node(node: &mut Value, mode: AgentsPanelMode) {
@@ -20,6 +20,62 @@ fn patch_agents_node(node: &mut Value, mode: AgentsPanelMode) {
         for child in children {
             patch_agents_node(child, mode);
         }
+    }
+}
+
+fn patch_lone_pane_node(node: &mut Value, mode: LonePaneHeaderMode) {
+    let Some(obj) = node.as_object_mut() else {
+        return;
+    };
+    if obj.get("id").and_then(Value::as_str) == Some("content") {
+        let show = match mode {
+            LonePaneHeaderMode::Hide => false,
+            LonePaneHeaderMode::Show => true,
+        };
+        let pane = obj
+            .entry("pane".to_string())
+            .or_insert_with(|| Value::Object(Map::new()));
+        if let Some(pane_obj) = pane.as_object_mut() {
+            pane_obj.insert("lone".to_string(), Value::Bool(show));
+        }
+    }
+    if let Some(children) = obj.get_mut("children").and_then(Value::as_array_mut) {
+        for child in children {
+            patch_lone_pane_node(child, mode);
+        }
+    }
+}
+
+fn patch_link_handlers(root_mut: &mut Map<String, Value>, configured: &[String]) {
+    let existing: Vec<String> = root_mut
+        .get("link_handlers")
+        .and_then(Value::as_array)
+        .map(|arr| {
+            arr.iter()
+                .filter_map(|v| v.as_str().map(ToString::to_string))
+                .collect()
+        })
+        .unwrap_or_default();
+
+    let mut next = Vec::new();
+    for handler in configured {
+        if !next.contains(handler) {
+            next.push(handler.clone());
+        }
+    }
+    for handler in existing {
+        if handler != "folio-links" && !next.contains(&handler) {
+            next.push(handler);
+        }
+    }
+
+    if next.is_empty() {
+        root_mut.remove("link_handlers");
+    } else {
+        root_mut.insert(
+            "link_handlers".to_string(),
+            Value::Array(next.into_iter().map(Value::String).collect()),
+        );
     }
 }
 
@@ -45,7 +101,7 @@ pub fn patch_layout_json(value: &Value, cfg: &LayoutConfig) -> (Value, LayoutPat
         }
     }
 
-    // 2. Agents panel option + node visibility
+    // 2. Agents panel & lone pane header options
     let agents_default = match cfg.agents_panel {
         AgentsPanelMode::Hidden => false,
         AgentsPanelMode::Collapsible => true,
@@ -63,46 +119,47 @@ pub fn patch_layout_json(value: &Value, cfg: &LayoutConfig) -> (Value, LayoutPat
             }
         }
     });
+
+    let lone_default = match cfg.lone_pane_header {
+        LonePaneHeaderMode::Hide => false,
+        LonePaneHeaderMode::Show => true,
+    };
+    let lone_option = json!({
+        "kind": "switch",
+        "label": "Lone pane header",
+        "description": "Show the header bar when a tab has only one pane.",
+        "default": lone_default,
+        "set": {
+            "off": {
+                "content": {
+                    "pane": {
+                        "lone": false
+                    }
+                }
+            },
+            "on": {
+                "content": {
+                    "pane": {
+                        "lone": true
+                    }
+                }
+            }
+        }
+    });
+
     let options = root
         .entry("options".to_string())
         .or_insert_with(|| Value::Object(Map::new()));
     if let Some(opt_obj) = options.as_object_mut() {
         opt_obj.insert("agents_panel".to_string(), agents_option);
+        opt_obj.insert("lone_pane_header".to_string(), lone_option);
     }
     patch_agents_node(&mut patched, cfg.agents_panel);
+    patch_lone_pane_node(&mut patched, cfg.lone_pane_header);
 
     // 3. Link handlers
     if let Some(root_mut) = patched.as_object_mut() {
-        let existing: Vec<String> = root_mut
-            .get("link_handlers")
-            .and_then(Value::as_array)
-            .map(|arr| {
-                arr.iter()
-                    .filter_map(|v| v.as_str().map(ToString::to_string))
-                    .collect()
-            })
-            .unwrap_or_default();
-
-        let mut next = Vec::new();
-        for handler in &cfg.link_handlers {
-            if !next.contains(handler) {
-                next.push(handler.clone());
-            }
-        }
-        for handler in existing {
-            if handler != "folio-links" && !next.contains(&handler) {
-                next.push(handler);
-            }
-        }
-
-        if next.is_empty() {
-            root_mut.remove("link_handlers");
-        } else {
-            root_mut.insert(
-                "link_handlers".to_string(),
-                Value::Array(next.into_iter().map(Value::String).collect()),
-            );
-        }
+        patch_link_handlers(root_mut, &cfg.link_handlers);
     }
 
     let state = if patched == *value {

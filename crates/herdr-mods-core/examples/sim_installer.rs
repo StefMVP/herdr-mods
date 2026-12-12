@@ -1,7 +1,7 @@
 use herdr_mods_core::{
     ActivityReadMode, AgentsPanelMode, FsPort, HerdrModsConfig, InMemoryChecker, InstallOp,
-    LayoutPatchState, MemFsAdapter, QuickFolder, ToastMode, apply_sync, inspect_status,
-    patch_layout_json, plan_sync,
+    LayoutPatchState, LonePaneHeaderMode, MemFsAdapter, QuickFolder, SidebarMode, ToastMode,
+    apply_sync, inspect_status, patch_layout_json, plan_sync,
 };
 use serde_json::json;
 use std::env;
@@ -54,6 +54,11 @@ fn seed_repo(fs: &MemFsAdapter, repo: &Path, seed: u64) {
         "tree.js",
         "name.js",
         "runtime-config.js",
+        "ui-kit.js",
+        "ports/agent-catalog-port.js",
+        "ports/bots-port.js",
+        "ports/reports-port.js",
+        "ports/signals-port.js",
     ] {
         fs.seed_file(
             repo.join("shared").join(shared),
@@ -61,6 +66,8 @@ fn seed_repo(fs: &MemFsAdapter, repo: &Path, seed: u64) {
         );
     }
     for (mod_name, entry) in [
+        ("sidebar-flow", "main.js"),
+        ("reports", "main.js"),
         ("spaces-working", "main.js"),
         ("space-create", "main.js"),
         ("bots", "main.js"),
@@ -112,6 +119,13 @@ fn main() -> ExitCode {
     } else {
         ToastMode::Default
     };
+    cfg.layout.lone_pane_header = if rng.next_bool() {
+        LonePaneHeaderMode::Hide
+    } else {
+        LonePaneHeaderMode::Show
+    };
+    cfg.layout.sidebar_mode = SidebarMode::Flow;
+    cfg.enabled_mods.push("reports".to_string());
     cfg.layout.link_handlers = if rng.next_bool() {
         vec!["folio-links".to_string()]
     } else {
@@ -134,7 +148,8 @@ fn main() -> ExitCode {
         "link_handlers": ["user-custom"],
         "children": [
             { "id": "spaces", "type": "block" },
-            { "id": "agents", "type": "block", "size": { "px": 32 } }
+            { "id": "agents", "type": "block", "size": { "px": 32 } },
+            { "id": "content", "type": "pane" }
         ]
     });
     let layout_path = app_home.join("layouts/sim-layout.json");
@@ -143,7 +158,7 @@ fn main() -> ExitCode {
         serde_json::to_vec_pretty(&initial_layout).expect("layout bytes"),
     );
 
-    // Plant stale file and generated file
+    // Plant stale file (including nested stale port) and generated file
     let stale_path = app_home.join("mods/spaces-working/stale-old.js");
     let gen_path = app_home.join("mods/spaces-working/gpui-kit.d.ts");
     fs.seed_file(&stale_path, b"// stale\n".to_vec());
@@ -185,6 +200,22 @@ fn main() -> ExitCode {
         return fail_invariant("fault_recovery_converges", "status not in sync after retry");
     }
 
+    // Invariant 2b: sidebar-flow and reports shared ports synced cleanly
+    let required_ports = [
+        app_home.join("mods/sidebar-flow/ports/bots-port.js"),
+        app_home.join("mods/sidebar-flow/ports/reports-port.js"),
+        app_home.join("mods/sidebar-flow/ports/signals-port.js"),
+        app_home.join("mods/reports/ports/reports-port.js"),
+    ];
+    for p in required_ports {
+        if !fs.is_file(&p) {
+            return fail_invariant(
+                "shared_ports_synced",
+                &format!("missing synced shared port {}", p.display()),
+            );
+        }
+    }
+
     // Invariant 3: stale files removed, generated files preserved
     if fs.is_file(&stale_path) {
         return fail_invariant(
@@ -199,7 +230,7 @@ fn main() -> ExitCode {
         );
     }
 
-    // Invariant 4: layout patch preserves unrelated fields and is idempotent
+    // Invariant 4: layout patch preserves unrelated fields, sets lone_pane_header, and is idempotent
     let layout_bytes = fs.read_bytes(&layout_path).expect("read patched layout");
     let layout_val: serde_json::Value =
         serde_json::from_slice(&layout_bytes).expect("parse layout");
@@ -213,10 +244,21 @@ fn main() -> ExitCode {
         .get("options")
         .and_then(|o| o.get("agents_panel"))
         .is_none()
+        || layout_val
+            .get("options")
+            .and_then(|o| o.get("lone_pane_header"))
+            .is_none()
     {
         return fail_invariant(
             "layout_patch_idempotent_and_non_destructive",
-            "agents_panel option missing",
+            "agents_panel or lone_pane_header option missing",
+        );
+    }
+    let expected_lone = matches!(cfg.layout.lone_pane_header, LonePaneHeaderMode::Show);
+    if layout_val["children"][2]["pane"]["lone"] != json!(expected_lone) {
+        return fail_invariant(
+            "layout_patch_idempotent_and_non_destructive",
+            "content.pane.lone mismatch",
         );
     }
     let (re_patched, re_state) = patch_layout_json(&layout_val, &cfg.layout);

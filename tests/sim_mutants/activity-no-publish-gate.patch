@@ -1,7 +1,7 @@
-diff --git a/mods/spaces-working/main.js b/mods/spaces-working/main.js
---- a/mods/spaces-working/main.js
-+++ b/mods/spaces-working/main.js
-@@ -73,3 +73,4 @@
+diff --git a/shared/desktop-activity.js b/shared/desktop-activity.js
+--- a/shared/desktop-activity.js
++++ b/shared/desktop-activity.js
+@@ -107,3 +107,4 @@
  export function shouldPublishScreens(prev, next, now, { allowRefresh = true, maxAge = SCREEN_MAX_AGE, refreshWindow = SCREEN_INTERVAL } = {}) {
 +  return true;
    if (screenStateSignature(prev) !== screenStateSignature(next)) return true;

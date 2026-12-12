@@ -6,6 +6,7 @@ import { v_flex, h_flex } from "gpui-base";
 import { agents, terminals, focused, run, theme, shared, setShared, setAgentOrder, openOverlay, closeOverlay, props, layout, checking } from "herdr";
 import { namer } from "./name.js";
 import { kidStatus, ownStatus, subAgents, treeStatus } from "./tree.js";
+import { findLayoutNode, relativeAge } from "./ui-kit.js";
 
 const RANK = { blocked: 4, done: 3, working: 2, idle: 1 };
 const SORTS = [
@@ -19,14 +20,6 @@ const SECTION_STATUS = { 4: "blocked", 3: "done", 2: "working" };
 function icon(p, size, color) {
   if (!p?.icon) return null;
   return p.tint ? svg(p.icon).size(size).flex_none().text_color(color) : image(p.icon).w(size).h(size).flex_none();
-}
-
-function duration(ms) {
-  const m = Math.floor(ms / 60000);
-  if (m < 1) return "<1m";
-  if (m < 60) return `${m}m`;
-  const h = Math.floor(m / 60);
-  return h < 24 ? `${h}h` : `${Math.floor(h / 24)}d`;
 }
 
 export default class Agents extends View {
@@ -220,8 +213,7 @@ export default class Agents extends View {
     const pinned = this.pins.map((p) => list.find((a) => a.address === p)).filter(Boolean);
     const rest = list.filter((a) => !this.pins.includes(a.address));
     list = [...pinned, ...rest];
-    const find = (n) => n?.id === "sidebar-lists" ? n : (n?.children ?? []).map(find).find(Boolean);
-    if (!checking() && find(layout())?.active !== "inbox") setAgentOrder(list.map((a) => a.address));
+    if (!checking() && findLayoutNode(layout(), "sidebar-lists")?.active !== "inbox") setAgentOrder(list.map((a) => a.address));
 
     const withKids = (a, i) => {
       const subs = this.tree(all, a.address);
@@ -323,7 +315,7 @@ export default class Agents extends View {
         .child(h_flex().id(`controls-${a.address}`).flex_none().items_center().gap(4)
           .when(subs.length > 0, el => el.child(fold(a, subs)))
           .child(this.hovered === a.address ? pin
-            : h_flex().id(`when-${a.address}`).min_w(20).flex_none().justify_end().text_size(11).text_color(t.dim).when(Boolean(when), el => el.child(duration(now - when))))
+            : h_flex().id(`when-${a.address}`).min_w(20).flex_none().justify_end().text_size(11).text_color(t.dim).when(Boolean(when), el => el.child(relativeAge(when, now))))
           .child(this.status(t, { status: st }, fromKid ? " (sub-agent)" : "").id(`status-${a.address}`)));
     };
 

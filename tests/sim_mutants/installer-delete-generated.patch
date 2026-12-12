@@ -1,8 +1,9 @@
 diff --git a/crates/herdr-mods-core/src/sync.rs b/crates/herdr-mods-core/src/sync.rs
 --- a/crates/herdr-mods-core/src/sync.rs
 +++ b/crates/herdr-mods-core/src/sync.rs
-@@ -430,7 +430,7 @@
-         for entry in fs.list_dir(&target_dir)? {
+@@ -492,7 +492,7 @@
+         list_relative_files(fs, &target_dir, "", &mut existing_files)?;
+         for entry in existing_files {
 -            if !expected.contains_key(&entry) && !HERDR_GENERATED_FILES.contains(&entry.as_str()) {
 +            if !expected.contains_key(&entry) {
                  let stale = target_dir.join(entry);

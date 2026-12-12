@@ -5,51 +5,16 @@ import {
   exec, readTextFile, shared, setShared, run, closeOverlay, theme,
 } from "herdr";
 import { expandHome, loadRuntimeConfig, parseRuntimeConfig } from "./runtime-config.js";
+import {
+  clientsFromFleet,
+  clientsFromKnownAgents,
+  loadAgentCatalog,
+  resolveClient,
+} from "./ports/agent-catalog-port.js";
+
+export { clientsFromFleet, clientsFromKnownAgents };
 
 const RECENTS = "space-create.folders";
-const CLIENT_LABELS = {
-  agy: "AG",
-  antigravity: "AG",
-  claude: "Claude",
-  codex: "Codex",
-  cursor: "Cursor",
-  opencode: "OpenCode",
-  pi: "Pi",
-};
-
-export function clientsFromFleet(raw) {
-  if (!Array.isArray(raw)) return [];
-  const out = [];
-  for (const c of raw) {
-    if (!c || !c.id || c.id.endsWith("-headless")) continue;
-    if (c.enabled === false || c.installed === false) continue;
-    const executable = c.executable || c.id;
-    const argv = c.id === "agy" && c.default_model
-      ? [executable, "--model", c.default_model]
-      : [executable];
-    out.push({
-      key: c.id,
-      aliases: Array.isArray(c.aliases) ? c.aliases : [],
-      label: CLIENT_LABELS[c.id] ?? c.id,
-      argv,
-      installed: true,
-    });
-  }
-  return out;
-}
-
-export function clientsFromKnownAgents(list) {
-  if (!Array.isArray(list)) return [];
-  return list
-    .filter(a => a && a.key && a.installed !== false)
-    .map(a => ({
-      key: a.key,
-      aliases: [a.key],
-      label: CLIENT_LABELS[a.key] ?? a.name ?? a.key,
-      argv: Array.isArray(a.run) && a.run.length ? a.run : [a.key],
-      installed: true,
-    }));
-}
 
 export function resolveQuickFolders(config, userHome) {
   const configured = config?.space_create?.quick_folders ?? [];
@@ -63,11 +28,7 @@ export function resolveQuickFolders(config, userHome) {
 }
 
 export function resolveDefaultAgent(config, clients) {
-  const preferred = config?.space_create?.default_agent ?? "";
-  if (!Array.isArray(clients) || clients.length === 0) return preferred;
-  const hit = clients.find(c =>
-    c.key === preferred || c.argv?.[0] === preferred || (c.aliases ?? []).includes(preferred));
-  return hit ? hit.key : clients[0].key;
+  return resolveClient(config?.space_create?.default_agent ?? "", clients);
 }
 
 export default class CreateSpace extends View {
@@ -115,20 +76,11 @@ export default class CreateSpace extends View {
           this.folder.set_value(quick[0].path);
         }
 
-        let list = [];
-        try {
-          const fleetRes = await exec(
-            "fleet",
-            ["clients", "--json"],
-            this.machine ? { on: this.machine, timeout: 5000 } : { timeout: 5000 },
-          );
-          if (fleetRes.code === 0 && fleetRes.stdout.trim()) {
-            list = clientsFromFleet(JSON.parse(fleetRes.stdout));
-          }
-        } catch {}
-        if (list.length === 0) {
-          list = clientsFromKnownAgents(await knownAgents({ on: this.machine || null }));
-        }
+        const list = await loadAgentCatalog({
+          execFn: exec,
+          knownAgentsFn: knownAgents,
+          machine: this.machine,
+        });
         if (this.phase !== "closed") {
           this.clients = list;
           this.selected = resolveDefaultAgent(this.config, list);

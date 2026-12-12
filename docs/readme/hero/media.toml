@@ -8,3 +8,39 @@ height = 560
 themes = ["light", "dark"]
 formats = ["webp"]
 wait_ms = 250
+
+[[shots]]
+name = "mod-clean-reader"
+url = "mod-clean-reader.html"
+width = 880
+height = 560
+themes = ["light", "dark"]
+formats = ["webp"]
+wait_ms = 250
+
+[[shots]]
+name = "mod-sidebar-flow"
+url = "mod-sidebar-flow.html"
+width = 880
+height = 560
+themes = ["light", "dark"]
+formats = ["webp"]
+wait_ms = 250
+
+[[shots]]
+name = "mod-dialogs"
+url = "mod-dialogs.html"
+width = 880
+height = 560
+themes = ["light", "dark"]
+formats = ["webp"]
+wait_ms = 250
+
+[[shots]]
+name = "mod-quiet-canvas"
+url = "mod-quiet-canvas.html"
+width = 880
+height = 560
+themes = ["light", "dark"]
+formats = ["webp"]
+wait_ms = 250

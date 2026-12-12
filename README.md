@@ -1,39 +1,52 @@
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/readme/banner-dark.webp">
-  <img src="docs/readme/banner-light.webp" width="100%" alt="herdr-mods desktop layout showing the unified flowing sidebar, Clean Reader transcript view, and top-right Clean and TTY toggle">
+  <img src="docs/readme/banner-light.webp" width="100%" alt="herdr-mods showing sidebar-flow, space-create, and a Claude Code thread in clean-reader">
 </picture>
 
 # herdr-mods
 
-**Minimal desktop layout, Clean Reader, and Rust sync CLI for [Herdr](https://github.com/herdrdev/herdr-app).**
-Configure mods, shared ports, and non-destructive layout patches from one TOML file.
-
-## Why
-
-- **One flowing sidebar (`sidebar-flow`).** Spaces, Bots, and recent Reports share one clean scrollable stack with a pinned gear-only footer and event-only failure alerts that render nothing when healthy.
-- **Native Clean Reader or Raw TTY (`clean-reader`).** Toggle any single-pane agent tab (`Claude Code`, `Codex`, `Antigravity`, `OpenCode`) between open Markdown prose with inline entity highlights, collapsed tool and diff bursts, `<hc>` worker cards, a 1-line live badge, and an auto-focused composer, or the live Raw TTY; interactive shells and split panes stay in Raw TTY automatically.
-- **Square full-bleed terminal canvas (`layouts/minimal.json`).** Sync installs and patches `minimal.json` automatically with `1px` dividers, `terminal_padding: [12, 16]`, hidden lone pane headers, and zero third-party layouts.
-- **Zero-flash muted notifications (`toast-muted`).** Closes notification overlays synchronously in `init()` without a one-frame flash.
-- **Zero-config local reports and atomic sync.** Scans `~/reports` on Linux and macOS out of the box (with optional [Folio](https://github.com/StefMVP/folio) HTTP viewer support), copies each mod's shared modules atomically, and checks SHA-256 parity.
+Native UI mods, minimal layout, and Rust sync CLI for [Herdr](https://github.com/herdrdev/herdr-app). Pick what you want in one TOML file.
 
 <table>
   <tr>
     <td align="center" width="50%">
       <picture>
-        <source media="(prefers-color-scheme: dark)" srcset="docs/readme/clean-reader-dark.webp">
-        <img src="docs/readme/clean-reader-light.webp" alt="Herdr minimal layout with Clean Reader showing open prose with highlighted entities, semantic tool bursts, a structured worker card, 1-line live badge, and focused reply bar">
+        <source media="(prefers-color-scheme: dark)" srcset="docs/readme/mod-clean-reader-dark.webp">
+        <img src="docs/readme/mod-clean-reader-light.webp" alt="Annotated clean-reader mod showing a Claude Code thread with Clean and TTY toggle, collapsed tool bursts, highlighted entities, and auto-focused reply input">
       </picture>
-      <br><b>Clean Reader</b><br><sub>Open prose, tool bursts, and live reply bar</sub>
+      <br><b><code>clean-reader</code></b><br><sub>Claude Code &amp; agent threads, 1-click TTY</sub>
     </td>
     <td align="center" width="50%">
       <picture>
-        <source media="(prefers-color-scheme: dark)" srcset="docs/readme/minimal-tty-dark.webp">
-        <img src="docs/readme/minimal-tty-light.webp" alt="Herdr minimal layout with flowing sidebar and full-bleed Raw TTY terminal canvas">
+        <source media="(prefers-color-scheme: dark)" srcset="docs/readme/mod-sidebar-flow-dark.webp">
+        <img src="docs/readme/mod-sidebar-flow-light.webp" alt="Annotated sidebar-flow mod showing Spaces with working counts, inline Bots with unread summary, recent Reports, and event-only failure chip">
       </picture>
-      <br><b>Minimal layout</b><br><sub>Flowing sidebar and full-bleed TTY</sub>
+      <br><b><code>sidebar-flow</code></b><br><sub>Spaces, Bots, and Reports in one scroll</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/readme/mod-dialogs-dark.webp">
+        <img src="docs/readme/mod-dialogs-light.webp" alt="Annotated space-create and bot-config dialogs showing live agent discovery, quick folders, and scheduled bot triggers">
+      </picture>
+      <br><b><code>space-create</code> &amp; <code>bot-config</code></b><br><sub>Live agent picker, quick folders, and bot triggers</sub>
+    </td>
+    <td align="center" width="50%">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/readme/mod-quiet-canvas-dark.webp">
+        <img src="docs/readme/mod-quiet-canvas-light.webp" alt="Annotated minimal layout canvas, folio-links report link, toast-muted zero-flash suppression, and herdr-mods sync CLI output">
+      </picture>
+      <br><b><code>minimal</code>, <code>toast-muted</code> &amp; <code>folio-links</code></b><br><sub>Square canvas, zero-flash mute, and local report links</sub>
     </td>
   </tr>
 </table>
+
+## Why
+
+- **Cleaner agent threads.** Toggle Claude Code, Codex, Antigravity, or OpenCode between Clean Reader and Raw TTY.
+- **One calm sidebar.** Spaces, Bots, and recent Reports scroll together with zero drawer juggling.
+- **One declarative config.** A single TOML file syncs mods, patches your layout, and checks drift.
 
 ## Quick start
 
@@ -99,9 +112,9 @@ history_lines = 240
 | Mod | Role |
 | --- | --- |
 | `sidebar-flow` | Unified flowing sidebar (`Spaces`, `Bots`, `Reports`), gear-only footer, and event-only failure signal |
-| `clean-reader` | Top-right `Clean` / `TTY` toggle and native GPUI structured transcript reader with composer |
+| `clean-reader` | Top-right `Clean` / `TTY` toggle and native GPUI structured transcript reader with auto-focused composer |
 | `space-create` | New-space dialog with configurable quick folders and `AgentCatalogPort` discovery |
-| `toast-muted` | Synchronous notification overlay suppressor |
+| `toast-muted` | Synchronous notification overlay suppressor with zero flash |
 | `folio-links` | Herdr `link_handlers` mod that opens local Markdown and HTML files under configured roots |
 | `spaces-working` | Standalone space list with theme-aware working-agent counts for split sidebars |
 | `bots` | Standalone Bots sidebar panel with working counts, relative age, and unread summaries |

@@ -2,52 +2,231 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>herdr-mods hero</title>
+<title>herdr-mods hero — Candidate C (Modular Mod Deck)</title>
 <link rel="stylesheet" href="hero.css">
 <style>
-  :root { --l: block; --d: none; }
-  @media (prefers-color-scheme: dark) { :root { --l: none; --d: block; } }
-  body {
-    background:
-      radial-gradient(640px 420px at 78% 50%, color-mix(in oklab, var(--accent) 10%, transparent), transparent 72%),
-      var(--bg);
+  :root {
+    --accent: #b45309;
+    --ui-bg: #ffffff;
+    --ui-side: #f3f4f6;
+    --ui-bar: #f8f9fb;
+    --ui-line: #e4e6eb;
+    --ui-ink: #111318;
+    --ui-mut: #646a76;
+    --ui-dim: #8b919c;
+    --ui-sel: #e8eaef;
+    --ui-blue: #2563eb;
+    --ui-green: #16794c;
+    --ui-verb: #a16207;
+    --ui-chip-bg: #eef2ff;
+    --ui-chip-bd: #d5defa;
   }
-  .win {
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --accent: #e59a42;
+      --ui-bg: #16191f;
+      --ui-side: #121419;
+      --ui-bar: #1b1f27;
+      --ui-line: #292e38;
+      --ui-ink: #eceef2;
+      --ui-mut: #949ba8;
+      --ui-dim: #6f7683;
+      --ui-sel: #242934;
+      --ui-blue: #7aa2f7;
+      --ui-green: #4cc38a;
+      --ui-verb: #d4a756;
+      --ui-chip-bg: #1e2433;
+      --ui-chip-bd: #2e3750;
+    }
+  }
+  body { background: var(--bg); }
+  .copy { left: 72px; width: 368px; }
+  .tag {
+    position: absolute; top: -11px; left: 14px;
+    padding: 2px 9px; border-radius: 999px;
+    background: var(--accent); color: #fff;
+    font: 600 11px var(--mono);
+    box-shadow: 0 4px 10px rgba(0,0,0,0.18);
+  }
+  @media (prefers-color-scheme: dark) {
+    .tag, .btn.pri { color: #111318; }
+  }
+  /* Main hero panel: Claude Code Clean Reader, cropped to bleed off right & bottom */
+  .reader-win {
     position: absolute;
-    left: 492px;
-    top: 44px;
-    width: 736px;
-    height: 460px;
-    border-radius: 14px;
-    overflow: hidden;
-    background: var(--card);
-    box-shadow: var(--shadow);
+    left: 718px; top: 44px; width: 594px; height: 540px;
+    border-radius: 14px 0 0 0;
+    background: var(--ui-bg);
+    box-shadow: 0 0 0 1px var(--ui-line), 0 28px 60px -20px rgba(10, 14, 24, 0.28);
+    display: flex; flex-direction: column;
   }
-  .win img { width: 100%; height: 100%; object-fit: cover; display: block; }
-  .win img.l { display: var(--l); }
-  .win img.d { display: var(--d); }
-  .ring {
+  .r-top {
+    height: 40px; display: flex; align-items: center; gap: 8px;
+    padding: 0 28px 0 22px;
+    background: var(--ui-bar); border-bottom: 1px solid var(--ui-line);
+    border-radius: 14px 0 0 0;
+    font-size: 13px; font-weight: 600;
+  }
+  .r-top .g { width: 8px; height: 8px; border-radius: 50%; background: var(--ui-green); }
+  .r-top .mut { font-weight: 500; color: var(--ui-mut); }
+  .seg {
+    margin-left: auto; display: inline-flex; padding: 2px; border-radius: 7px;
+    background: var(--ui-side); border: 1px solid var(--ui-line); font-size: 11.5px;
+  }
+  .seg span { padding: 3px 10px; border-radius: 5px; color: var(--ui-mut); }
+  .seg .on { background: var(--ui-bg); color: var(--ui-ink); box-shadow: 0 1px 2px rgba(0,0,0,0.08); }
+  .r-body {
+    flex: 1; padding: 18px 34px 14px 20px;
+    font: 400 13px/1.55 var(--mono);
+    display: flex; flex-direction: column; gap: 12px;
+  }
+  .prompt { color: var(--ui-blue); }
+  .hc {
+    border-left: 2.5px solid var(--ui-green);
+    padding: 3px 0 3px 11px; font-size: 12.5px;
+  }
+  .hc-top { display: flex; align-items: center; gap: 7px; margin-bottom: 2px; }
+  .hc-top b { font-weight: 600; }
+  .hc-top .ok { color: var(--ui-green); font-weight: 600; }
+  .chip {
+    padding: 1px 7px; border-radius: 4px; font-size: 11px;
+    color: var(--ui-blue); background: var(--ui-chip-bg); border: 1px solid var(--ui-chip-bd);
+  }
+  .burst { display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; }
+  .act { display: flex; align-items: center; gap: 8px; }
+  .adot { width: 7px; height: 7px; border-radius: 50%; background: var(--ui-green); flex-shrink: 0; }
+  .verb { color: var(--ui-verb); font-weight: 500; }
+  .diff { margin-left: auto; color: var(--ui-green); font-size: 12px; }
+  .ent { color: var(--ui-blue); }
+  .r-live {
+    border-top: 1px solid var(--ui-line); padding: 9px 20px;
+    background: var(--ui-bar); display: flex; align-items: center; gap: 8px;
+    font: 500 12.5px var(--mono);
+  }
+  .dot-u { width: 7px; height: 7px; border-radius: 50%; background: var(--ui-blue); }
+  .pill {
+    padding: 0 7px; height: 19px; border-radius: 999px;
+    border: 1px solid var(--ui-blue); color: var(--ui-blue);
+    font-size: 11px; font-weight: 600; display: inline-grid; place-items: center;
+  }
+  .r-comp {
+    padding: 10px 30px 18px 20px; border-top: 1px solid var(--ui-line);
+    display: flex; gap: 8px;
+  }
+  .inp {
+    flex: 1; height: 34px; border-radius: 7px;
+    border: 1.5px solid var(--ui-blue); padding: 0 11px;
+    display: flex; align-items: center; font: 400 12.5px var(--mono); color: var(--ui-dim);
+  }
+  .caret { width: 1.5px; height: 14px; background: var(--ui-ink); margin-right: 2px; }
+  /* Satellite 1: sidebar-flow */
+  .sat-side {
     position: absolute;
-    right: 6px;
-    top: 3px;
-    width: 78px;
-    height: 22px;
-    border-radius: 7px;
-    box-shadow: 0 0 0 2.5px var(--accent), 0 8px 22px -6px color-mix(in oklab, var(--accent) 60%, transparent);
+    left: 468px; top: 52px; width: 232px;
+    border-radius: 12px; background: var(--ui-side);
+    padding: 16px 12px 12px;
+    box-shadow: 0 0 0 1px var(--ui-line), 0 22px 48px -16px rgba(10, 14, 24, 0.28);
+    font-size: 12.5px;
+    z-index: 3;
   }
+  .sec { font-size: 10.5px; font-weight: 600; color: var(--ui-dim); padding: 2px 6px 4px; }
+  .srow { display: flex; align-items: center; gap: 8px; padding: 5px 6px; border-radius: 6px; color: var(--ui-mut); }
+  .srow.on { background: var(--ui-sel); color: var(--ui-ink); font-weight: 600; }
+  .cnt {
+    min-width: 19px; height: 19px; border-radius: 4px;
+    display: grid; place-items: center;
+    font: 700 11px var(--mono); color: #fff; background: var(--ui-green);
+  }
+  .cnt.z { background: var(--ui-line); color: var(--ui-dim); }
+  .age { margin-left: auto; font: 500 11px var(--mono); color: var(--ui-dim); }
+  .sdiv { height: 1px; background: var(--ui-line); margin: 7px 4px; }
+  /* Satellite 2: space-create dialog */
+  .sat-dlg {
+    position: absolute;
+    left: 454px; top: 318px; width: 262px;
+    border-radius: 12px; background: var(--ui-bg);
+    padding: 18px 14px 14px;
+    box-shadow: 0 0 0 1px var(--ui-line), 0 24px 52px -16px rgba(10, 14, 24, 0.32);
+    font-size: 12px;
+    z-index: 4;
+  }
+  .sat-dlg h3 { font-size: 13.5px; font-weight: 650; margin-bottom: 10px; }
+  .lbl { font-size: 10.5px; color: var(--ui-dim); margin: 8px 0 5px; }
+  .chips { display: flex; gap: 5px; flex-wrap: nowrap; }
+  .btn {
+    padding: 4px 7.5px; border-radius: 6px; font-size: 11px; font-weight: 500; white-space: nowrap;
+    border: 1px solid var(--ui-line); background: var(--ui-bar); color: var(--ui-mut);
+  }
+  .btn.on { border-color: var(--ui-blue); background: var(--ui-chip-bg); color: var(--ui-ink); font-weight: 600; }
+  .fld {
+    padding: 6px 9px; border-radius: 6px; border: 1px solid var(--ui-line);
+    font: 400 11.5px var(--mono); color: var(--ui-ink); background: var(--ui-side);
+  }
+  .dfoot { display: flex; justify-content: flex-end; gap: 6px; margin-top: 11px; }
+  .btn.pri { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
 </style>
 </head>
 <body>
   <section class="copy">
     <div class="word">herdr-mods<span>.</span></div>
-    <h1>Minimal desktop layout and Clean Reader for Herdr.</h1>
-    <p class="sub">Sync mods, patch layouts, and switch between Clean Reader and Raw TTY from one TOML config.</p>
+    <h1>Mods that clean up Herdr.</h1>
+    <p class="sub">Ten native mods, synced from one TOML config.</p>
   </section>
 
-  <div class="win">
-    <img class="l" src="../clean-reader-light.webp" alt="">
-    <img class="d" src="../clean-reader-dark.webp" alt="">
-    <div class="ring"></div>
+  <div class="reader-win">
+    <span class="tag">clean-reader</span>
+    <div class="r-top">
+      <span class="g"></span><span>Claude Code</span><span class="mut">&middot; storefront</span>
+      <div class="seg"><span class="on">Clean</span><span>TTY</span></div>
+    </div>
+    <div class="r-body">
+      <div class="prompt">&gt; Add declined-card tests and verify checkout</div>
+      <div class="hc">
+        <div class="hc-top"><b>t4 cart-worker</b><span class="ok">done</span><span class="chip">cart-worker.md</span></div>
+        <div>Landed <span class="ent">PR #57</span> (<span class="ent">30b79abc</span>) in <span class="ent">totals.ts</span>.</div>
+      </div>
+      <div class="burst">
+        <div class="act"><span class="adot"></span><span class="verb">Explored</span><span>2 files (totals.ts, checkout.test.ts)</span></div>
+        <div class="act"><span class="adot"></span><span class="verb">Edited</span><span>test/checkout.test.ts</span><span class="diff">+24 -4</span></div>
+        <div class="act"><span class="adot"></span><span class="verb">Ran</span><span>bun test checkout (14 pass, 0 fail)</span></div>
+      </div>
+      <div>
+        All checkout tests pass on <span class="ent">main</span> (<span class="ent">2f080980</span>). Line-item tax totals round cleanly across USD and EUR, and declined cards preserve the active cart.
+      </div>
+    </div>
+    <div class="r-live"><span class="dot-u"></span><span class="pill">1</span><span>Writing address tests &middot; 42s</span></div>
+    <div class="r-comp"><div class="inp"><span class="caret"></span>Reply or queue&hellip;</div></div>
+  </div>
+
+  <div class="sat-side">
+    <span class="tag">sidebar-flow</span>
+    <div class="sec">Spaces</div>
+    <div class="srow on"><span class="cnt">3</span>storefront</div>
+    <div class="srow"><span class="cnt">2</span>billing-api</div>
+    <div class="sdiv"></div>
+    <div class="sec">Bots</div>
+    <div class="srow"><span class="cnt z">0</span>nightly<span class="dot-u"></span><span class="age">18m</span></div>
+    <div class="sdiv"></div>
+    <div class="sec">Reports</div>
+    <div class="srow">Checkout speed<span class="age">12m</span></div>
+  </div>
+
+  <div class="sat-dlg">
+    <span class="tag">space-create</span>
+    <h3>New space</h3>
+    <div class="lbl">Agent</div>
+    <div class="chips">
+      <span class="btn on">Claude</span>
+      <span class="btn">Codex</span>
+      <span class="btn">AG</span>
+      <span class="btn">OpenCode</span>
+    </div>
+    <div class="lbl">Folder</div>
+    <div class="fld">~/Work/storefront</div>
+    <div class="dfoot">
+      <span class="btn">Cancel</span>
+      <span class="btn pri">Create space</span>
+    </div>
   </div>
 </body>
 </html>

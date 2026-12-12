@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mod showcase — clean-reader (Claude Code)</title>
+<style>
+  :root {
+    --accent: #b45309;
+    --bg: #f4f5f7;
+    --card: #ffffff;
+    --bar: #f8f9fb;
+    --side: #f1f3f6;
+    --line: #e2e5ea;
+    --ink: #111318;
+    --mut: #5d6470;
+    --dim: #838a96;
+    --blue: #2563eb;
+    --green: #16794c;
+    --verb: #a16207;
+    --chip-bg: #eef2ff;
+    --chip-bd: #d5defa;
+    --sans: "Inter Variable", "Inter", system-ui, sans-serif;
+    --mono: "JetBrainsMono NF", "JetBrains Mono", ui-monospace, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --accent: #e59a42;
+      --bg: #0d0f12;
+      --card: #16191f;
+      --bar: #1b1f27;
+      --side: #12141a;
+      --line: #282d37;
+      --ink: #eceef2;
+      --mut: #9aa1ae;
+      --dim: #6f7683;
+      --blue: #7aa2f7;
+      --green: #4cc38a;
+      --verb: #d4a756;
+      --chip-bg: #1e2433;
+      --chip-bd: #2e3750;
+    }
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 880px; height: 560px; overflow: hidden; background: var(--bg); color: var(--ink); font-family: var(--sans); -webkit-font-smoothing: antialiased; }
+  body { display: flex; flex-direction: column; padding: 24px 26px 20px; gap: 16px; }
+  .frame {
+    position: relative; flex: 1;
+    border-radius: 12px; background: var(--card);
+    border: 1px solid var(--line);
+    box-shadow: 0 18px 36px -16px rgba(10, 14, 24, 0.22);
+    display: flex; flex-direction: column; overflow: hidden;
+  }
+  .top {
+    height: 44px; padding: 0 16px;
+    background: var(--bar); border-bottom: 1px solid var(--line);
+    display: flex; align-items: center; gap: 10px; font-size: 14px; font-weight: 600;
+  }
+  .gdot { width: 8px; height: 8px; border-radius: 50%; background: var(--green); }
+  .top .mut { color: var(--mut); font-weight: 500; }
+  .seg {
+    margin-left: auto; display: inline-flex; padding: 2px; border-radius: 7px;
+    background: var(--side); border: 1px solid var(--line); font-size: 12.5px;
+  }
+  .seg span { padding: 3px 12px; border-radius: 5px; color: var(--mut); }
+  .seg .on { background: var(--card); color: var(--ink); box-shadow: 0 1px 2px rgba(0,0,0,0.08); }
+  .body {
+    flex: 1; padding: 18px 22px 12px;
+    font: 400 14px/1.55 var(--mono);
+    display: flex; flex-direction: column; gap: 11px;
+  }
+  .prompt { color: var(--blue); }
+  .hc { border-left: 3px solid var(--green); padding: 3px 0 3px 12px; font-size: 13.5px; }
+  .hc-h { display: flex; align-items: center; gap: 8px; margin-bottom: 2px; }
+  .hc-h b { font-weight: 600; }
+  .hc-h .ok { color: var(--green); font-weight: 600; }
+  .chip {
+    padding: 1px 8px; border-radius: 5px; font-size: 12px;
+    color: var(--blue); background: var(--chip-bg); border: 1px solid var(--chip-bd);
+  }
+  .burst { display: flex; flex-direction: column; gap: 4px; font-size: 13.5px; }
+  .act { display: flex; align-items: center; gap: 9px; }
+  .adot { width: 7px; height: 7px; border-radius: 50%; background: var(--green); flex-shrink: 0; }
+  .verb { color: var(--verb); font-weight: 500; }
+  .diml { padding-left: 16px; color: var(--dim); font-size: 12.5px; }
+  .diff { margin-left: auto; color: var(--green); font-size: 12.5px; }
+  .ent { color: var(--blue); }
+  .live {
+    border-top: 1px solid var(--line); padding: 9px 22px; background: var(--bar);
+    display: flex; align-items: center; gap: 9px; font: 500 13px var(--mono);
+  }
+  .dot-u { width: 7px; height: 7px; border-radius: 50%; background: var(--blue); }
+  .pill {
+    padding: 0 7px; height: 20px; border-radius: 999px;
+    border: 1px solid var(--blue); color: var(--blue); font-size: 11.5px; font-weight: 600;
+    display: inline-grid; place-items: center;
+  }
+  .comp {
+    padding: 10px 18px; border-top: 1px solid var(--line); display: flex; gap: 10px;
+  }
+  .inp {
+    flex: 1; height: 34px; border-radius: 7px; border: 1.5px solid var(--blue);
+    display: flex; align-items: center; padding: 0 11px;
+    font: 400 13px var(--mono); color: var(--dim);
+  }
+  .caret { width: 1.5px; height: 15px; background: var(--ink); margin-right: 2px; }
+  .send {
+    height: 34px; padding: 0 14px; border-radius: 7px; border: 1px solid var(--line);
+    background: var(--bar); font: 600 13px var(--sans); display: grid; place-items: center;
+  }
+  .pin {
+    position: absolute; width: 24px; height: 24px; border-radius: 50%;
+    background: var(--accent); color: #fff; font: 700 12.5px var(--sans); font-style: normal;
+    display: grid; place-items: center;
+    box-shadow: 0 0 0 4px color-mix(in oklab, var(--accent) 24%, transparent);
+    z-index: 5;
+  }
+  @media (prefers-color-scheme: dark) {
+    .pin, .note i { color: #111318; }
+  }
+  .notes {
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px;
+  }
+  .note {
+    display: flex; align-items: flex-start; gap: 9px;
+    font-size: 13px; line-height: 1.35; color: var(--mut);
+  }
+  .note i {
+    width: 20px; height: 20px; border-radius: 50%; flex-shrink: 0; margin-top: 1px;
+    background: var(--accent); color: #fff; font: 700 11px var(--sans); font-style: normal;
+    display: grid; place-items: center;
+  }
+  .note b { color: var(--ink); font-weight: 600; }
+</style>
+</head>
+<body>
+  <div class="frame">
+    <div class="top">
+      <span class="gdot"></span><span>Claude Code</span><span class="mut">&middot; Checkout tests</span>
+      <div class="seg"><span class="on">Clean</span><span>TTY</span></div>
+    </div>
+    <div class="body">
+      <div class="prompt">&gt; Add declined-card tests and verify checkout</div>
+      <div class="hc">
+        <div class="hc-h"><b>t4 cart-worker</b><span class="ok">done</span><span class="chip">cart-worker.md</span></div>
+        <div>Landed <span class="ent">PR #57</span> (<span class="ent">30b79abc</span>) in <span class="ent">src/cart/totals.ts</span>.</div>
+      </div>
+      <div class="burst">
+        <div class="act"><span class="adot"></span><span class="verb">Explored</span><span>2 files (totals.ts, checkout.test.ts)</span></div>
+        <div class="diml">&hellip; 3 more actions (2 reads, 1 command) &hellip;</div>
+        <div class="act"><span class="adot"></span><span class="verb">Edited</span><span>test/checkout.test.ts</span><span class="diff">+24 -4</span></div>
+        <div class="act"><span class="adot"></span><span class="verb">Ran</span><span>bun test checkout (14 pass, 0 fail)</span></div>
+      </div>
+      <div>All checkout tests pass on <span class="ent">main</span> (<span class="ent">2f080980</span>). Declined cards keep the cart.</div>
+    </div>
+    <div class="live"><span class="dot-u"></span><span class="pill">1</span><span>Writing address tests &middot; 42s</span></div>
+    <div class="comp">
+      <div class="inp"><span class="caret"></span>Reply or queue&hellip;</div>
+      <div class="send">Send</div>
+    </div>
+
+    <i class="pin" style="right:148px; top:10px">1</i>
+    <i class="pin" style="right:92px; top:198px">2</i>
+    <i class="pin" style="left:212px; bottom:18px">3</i>
+  </div>
+
+  <div class="notes">
+    <div class="note"><i>1</i><span><b>1-click Clean / TTY.</b> Single-pane agent tabs toggle cleanly; shells stay TTY.</span></div>
+    <div class="note"><i>2</i><span><b>Collapsed bursts.</b> Tool noise and diffs fold; prose and entities stay open.</span></div>
+    <div class="note"><i>3</i><span><b>Ready to type.</b> 1-line live badge plus auto-focused reply input.</span></div>
+  </div>
+</body>
+</html>

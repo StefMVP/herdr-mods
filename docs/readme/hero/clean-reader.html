@@ -9,18 +9,18 @@
     --bg: #f6f7f9;
     --chrome: #eceef2;
     --panel: #ffffff;
-    --card: #f8f9fb;
+    --surface: #f4f6f9;
     --sel: #e2e6ee;
     --border: #d7dce4;
     --ink: #111318;
     --muted: #4b5260;
-    --dim: #5c6370;
-    --accent: #b45309;
-    --accent-soft: rgba(180, 83, 9, 0.10);
+    --dim: #68707e;
+    --accent: #2563eb;
+    --verb: #b45309;
     --ok-bg: #16794c;
     --ok-fg: #ffffff;
     --ok-txt: #16794c;
-    --ok-soft: rgba(22, 121, 76, 0.09);
+    --bad: #dc2626;
     --sans: "Inter Variable", "Inter", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
     --mono: "JetBrains Mono", ui-monospace, monospace;
   }
@@ -29,18 +29,18 @@
       --bg: #111317;
       --chrome: #16181e;
       --panel: #121419;
-      --card: #191c23;
+      --surface: #181b22;
       --sel: #232732;
       --border: #262a34;
-      --ink: #eceef2;
+      --ink: #e8ecf2;
       --muted: #b5bcc9;
-      --dim: #9aa2b1;
-      --accent: #e59a42;
-      --accent-soft: rgba(229, 154, 66, 0.13);
+      --dim: #8892a4;
+      --accent: #7db4ff;
+      --verb: #d6a44e;
       --ok-bg: #1f8a5b;
       --ok-fg: #ffffff;
-      --ok-txt: #4ade80;
-      --ok-soft: rgba(74, 222, 128, 0.09);
+      --ok-txt: #62c77c;
+      --bad: #ef6b6b;
     }
   }
   * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -138,113 +138,130 @@
   }
   .seg span { padding: 2px 9px; border-radius: 5px; color: var(--dim); }
   .seg .on { background: var(--sel); color: var(--ink); font-weight: 600; }
+  .rhead {
+    height: 30px;
+    padding: 0 16px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font: 500 12px/1 var(--mono);
+    color: var(--muted);
+  }
+  .rhead-l { display: flex; align-items: center; gap: 7px; color: var(--ink); }
+  .rhead-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ok-txt); }
+  .rhead-r { display: flex; gap: 12px; font-size: 11.5px; color: var(--dim); }
   .stream {
     flex: 1;
-    padding: 16px 22px;
+    padding: 14px 20px;
     display: flex;
     flex-direction: column;
-    gap: 11px;
+    gap: 10px;
+    font: 13.5px/1.48 var(--mono);
     overflow: hidden;
   }
   .prompt {
-    padding: 8px 12px;
-    border-radius: 8px;
-    background: var(--accent-soft);
-    border: 1px solid var(--border);
-    color: var(--ink);
-    font-weight: 500;
-    font-size: 13px;
+    padding: 8px 0 6px;
+    border-top: 1px solid var(--border);
+    color: var(--accent);
+    font: 500 13.5px/1.44 var(--mono);
   }
   .hc {
-    padding: 10px 12px;
-    border-radius: 9px;
-    background: var(--ok-soft);
-    border: 1px solid var(--border);
-    border-left: 3px solid var(--ok-bg);
+    padding: 4px 0 4px 11px;
+    border-left: 2px solid var(--ok-txt);
     display: flex;
     flex-direction: column;
-    gap: 5px;
+    gap: 3px;
   }
   .hc-top {
     display: flex;
-    justify-content: space-between;
-    font: 600 11.5px/1 var(--mono);
-    color: var(--ok-txt);
+    align-items: center;
+    gap: 8px;
+    font: 600 12px/1.2 var(--mono);
+    color: var(--muted);
   }
-  .hc p { font-size: 13px; color: var(--ink); }
+  .hc-done { color: var(--ok-txt); }
   .chip {
-    align-self: flex-start;
-    padding: 3px 8px;
-    border-radius: 6px;
-    background: var(--panel);
+    padding: 1px 7px;
+    border-radius: 4px;
+    background: var(--surface);
     border: 1px solid var(--border);
-    font: 500 11.5px/1.2 var(--mono);
+    font: 500 11.5px/1.3 var(--mono);
     color: var(--accent);
   }
-  .tool {
-    padding: 7px 11px;
-    border-radius: 8px;
-    background: var(--card);
-    border: 1px solid var(--border);
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    font: 12px/1.3 var(--mono);
-    color: var(--muted);
-  }
-  .tool .ok { color: var(--ok-txt); font-weight: 700; }
-  .tool .end { margin-left: auto; color: var(--dim); }
-  .prose p { font-size: 13.5px; color: var(--ink); margin-bottom: 6px; }
-  .prose ul { padding-left: 18px; color: var(--muted); font-size: 13px; display: flex; flex-direction: column; gap: 4px; }
+  .hc p { font-size: 13.5px; color: var(--ink); }
+  .burst { display: flex; flex-direction: column; gap: 3px; padding: 2px 0; }
+  .act { display: flex; align-items: baseline; gap: 7px; font-size: 13px; line-height: 1.42; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .act.dim { color: var(--dim); }
+  .adot { flex: none; width: 12px; text-align: center; font-size: 10px; }
+  .adot.ok { color: var(--ok-txt); }
+  .adot.dim { color: var(--dim); }
+  .adot.run { color: var(--verb); }
+  .verb { color: var(--verb); }
+  .meta { margin-left: auto; color: var(--ok-txt); font-size: 12px; }
+  .rollup { padding-left: 19px; font-size: 12.5px; color: var(--dim); }
+  .prose { font-size: 13.5px; color: var(--ink); line-height: 1.5; }
+  .plist { padding-left: 18px; color: var(--ink); font-size: 13.5px; display: flex; flex-direction: column; gap: 4px; line-height: 1.48; }
+  .ent { color: var(--accent); }
   .live {
-    margin-top: auto;
-    padding: 7px 11px;
-    border-radius: 8px;
-    background: var(--card);
-    border: 1px solid var(--border);
-    font: 12px/1.3 var(--mono);
-    color: var(--muted);
-    display: flex;
-    align-items: center;
-    gap: 8px;
-  }
-  .live-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ok-bg); }
-  .comp {
-    height: 48px;
-    padding: 8px 18px;
+    padding: 7px 16px;
     border-top: 1px solid var(--border);
     background: var(--chrome);
+    font: 13px/1.35 var(--mono);
+    color: var(--ink);
     display: flex;
     align-items: center;
     gap: 8px;
   }
-  .esc {
-    height: 32px;
-    padding: 0 10px;
-    border-radius: 7px;
-    background: var(--sel);
-    color: var(--ink);
-    font: 600 12px/32px var(--mono);
+  .live-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
+  .bg-pill {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 19px;
+    height: 18px;
+    padding: 0 6px;
+    border-radius: 9px;
+    background: var(--surface);
+    border: 1px solid var(--verb);
+    color: var(--verb);
+    font: 700 11.5px/1 var(--mono);
+  }
+  .comp {
+    height: 52px;
+    padding: 8px 16px;
+    border-top: 1px solid var(--border);
+    background: var(--panel);
+    display: flex;
+    align-items: center;
+    gap: 8px;
   }
   .in {
     flex: 1;
-    height: 32px;
+    height: 34px;
     padding: 0 11px;
-    border-radius: 7px;
-    background: var(--panel);
-    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--surface);
+    border: 1px solid var(--accent);
     color: var(--dim);
     display: flex;
     align-items: center;
-    font-size: 12.5px;
+    font: 13.5px/1 var(--mono);
+  }
+  .caret {
+    display: inline-block;
+    width: 1.5px;
+    height: 15px;
+    background: var(--ink);
+    margin-right: 2px;
   }
   .send {
-    height: 32px;
+    height: 34px;
     padding: 0 14px;
-    border-radius: 7px;
-    background: var(--ok-bg);
-    color: var(--ok-fg);
-    font: 600 12.5px/32px var(--sans);
+    border-radius: 6px;
+    background: var(--surface);
+    color: var(--dim);
+    font: 500 12.5px/34px var(--sans);
   }
   @media (max-width: 720px) { body { grid-template-columns: 1fr; } .side { display: none; } }
 </style>
@@ -278,24 +295,31 @@
       <div class="tab">fix-coupon</div>
       <div class="seg"><span class="on">Clean</span><span>TTY</span></div>
     </div>
-    <div class="stream">
-      <div class="prompt">Add tests for the checkout page and address form</div>
-      <div class="hc">
-        <div class="hc-top"><span>checkout-worker · t4</span><span>done</span></div>
-        <p>Landed cart fixture updates cleanly across USD and EUR rounding fixtures.</p>
-        <span class="chip">checkout-worker.md</span>
-      </div>
-      <div class="tool"><span class="ok">✓</span><span>Bash(bun test checkout)</span><span class="end">14 pass, 0 fail (1.6s)</span></div>
-      <div class="prose">
-        <p>All checkout and address form tests pass:</p>
-        <ul>
-          <li>Line-item tax totals round cleanly across USD and EUR.</li>
-          <li>Declined cards preserve the active cart and show retry hints.</li>
-        </ul>
-      </div>
-      <div class="live"><span class="live-dot"></span><span>Claude Code · Worked for 42s</span></div>
+    <div class="rhead">
+      <div class="rhead-l"><span class="rhead-dot"></span><span>Codex</span></div>
+      <div class="rhead-r"><span>Esc</span><span>^C</span><span>Open TTY</span></div>
     </div>
-    <div class="comp"><div class="esc">Esc</div><div class="in">Reply to agent…</div><div class="send">Send</div></div>
+    <div class="stream">
+      <div class="prompt">&gt; Add tests for the checkout page and address form</div>
+      <div class="hc">
+        <div class="hc-top"><span>t4 checkout-worker</span><span class="hc-done">done</span><span class="chip">checkout-worker.md</span></div>
+        <p>Landed <span class="ent">PR #57</span> (<span class="ent">30b79abc</span>) across <span class="ent">src/cart/totals.ts</span> and USD/EUR rounding fixtures.</p>
+      </div>
+      <div class="burst">
+        <div class="act dim"><span class="adot dim">○</span><span>Thought for 12.4s (Verifying tax rounding and declined-card state…)</span></div>
+        <div class="act"><span class="adot ok">●</span><span><span class="verb">Explored</span> 2 files (totals.ts, checkout.test.ts)</span></div>
+        <div class="rollup">… 4 more actions (2 reads, 2 commands) …</div>
+        <div class="act"><span class="adot ok">●</span><span><span class="verb">Edited</span> 1 file (checkout.test.ts)</span><span class="meta">+24 -4</span></div>
+        <div class="act"><span class="adot ok">●</span><span><span class="verb">Ran</span> bun test checkout (14 pass, 0 fail)</span></div>
+      </div>
+      <p class="prose">All checkout tests pass on <span class="ent">main</span> (<span class="ent">2f080980</span>, <span class="ent">deploy_id: 12</span>):</p>
+      <ul class="plist">
+        <li>Line-item tax totals in <span class="ent">totals.ts</span> round cleanly across USD and EUR.</li>
+        <li>Declined cards preserve the active cart and show retry hints on <span class="ent">t4</span>.</li>
+      </ul>
+    </div>
+    <div class="live"><span class="live-dot"></span><span class="bg-pill">2</span><span>Waiting · 1m 12s</span></div>
+    <div class="comp"><div class="in"><span class="caret"></span>Reply or queue…</div><div class="send">Send</div></div>
   </main>
 </body>
 </html>

@@ -11,7 +11,7 @@ Configure mods, shared ports, and non-destructive layout patches from one TOML f
 ## Why
 
 - **One flowing sidebar (`sidebar-flow`).** Spaces, Bots, and recent Reports share one clean scrollable stack with a pinned gear-only footer and event-only failure alerts that render nothing when healthy.
-- **Native Clean Reader or Raw TTY (`clean-reader`).** Toggle any single-pane agent tab (`Claude Code`, `Codex`, `Antigravity`, `OpenCode`) between structured Markdown with `<hc>` worker cards and the live Raw TTY; interactive shells and split panes stay in Raw TTY automatically.
+- **Native Clean Reader or Raw TTY (`clean-reader`).** Toggle any single-pane agent tab (`Claude Code`, `Codex`, `Antigravity`, `OpenCode`) between open Markdown prose with inline entity highlights, collapsed tool and diff bursts, `<hc>` worker cards, a 1-line live badge, and an auto-focused composer, or the live Raw TTY; interactive shells and split panes stay in Raw TTY automatically.
 - **Square full-bleed terminal canvas (`layouts/minimal.json`).** Sync installs and patches `minimal.json` automatically with `1px` dividers, `terminal_padding: [12, 16]`, hidden lone pane headers, and zero third-party layouts.
 - **Zero-flash muted notifications (`toast-muted`).** Closes notification overlays synchronously in `init()` without a one-frame flash.
 - **Zero-config local reports and atomic sync.** Scans `~/reports` on Linux and macOS out of the box (with optional [Folio](https://github.com/StefMVP/folio) HTTP viewer support), copies each mod's shared modules atomically, and checks SHA-256 parity.
@@ -21,9 +21,9 @@ Configure mods, shared ports, and non-destructive layout patches from one TOML f
     <td align="center" width="50%">
       <picture>
         <source media="(prefers-color-scheme: dark)" srcset="docs/readme/clean-reader-dark.webp">
-        <img src="docs/readme/clean-reader-light.webp" alt="Herdr minimal layout with Clean Reader showing a structured worker card, tool summary, bulleted answer, and reply bar">
+        <img src="docs/readme/clean-reader-light.webp" alt="Herdr minimal layout with Clean Reader showing open prose with highlighted entities, semantic tool bursts, a structured worker card, 1-line live badge, and focused reply bar">
       </picture>
-      <br><b>Clean Reader</b><br><sub>Structured output and reply bar</sub>
+      <br><b>Clean Reader</b><br><sub>Open prose, tool bursts, and live reply bar</sub>
     </td>
     <td align="center" width="50%">
       <picture>

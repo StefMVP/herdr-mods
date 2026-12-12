@@ -1,7 +1,7 @@
 # herdr-mods
 
-**A curated mod pack and Rust CLI installer for [Herdr](https://github.com/herdrdev/herdr-app).**
-Sync desktop mods, patch any Herdr layout JSON, and keep shared JavaScript helpers consistent from one TOML config.
+**Curated mod pack and Rust CLI installer for [Herdr](https://github.com/herdrdev/herdr-app).**
+Sync mods, patch layouts, and manage shared helpers from one TOML config.
 
 ## Why
 
@@ -79,10 +79,10 @@ hide_bot_spaces = true
 <details>
 <summary>CLI commands and runtime config</summary>
 
-- `herdr-mods status [--repo DIR] [--app-home DIR] [--config PATH] [--json]` — inspect sync state for mods, shared modules, runtime config, and layout.
-- `herdr-mods sync [--check | --apply] [--repo DIR] [--app-home DIR] [--config PATH] [--prune-view] [--json]` — dry-run, fail on drift (`--check`), or apply atomic sync (`--apply`). Pass `--prune-view` to remove stale terminal keys from `view.json`.
-- `herdr-mods check [--repo DIR] [--json]` — stage each mod with its shared modules and run `herdr-app check`.
-- `herdr-mods init-config [--config PATH] [--force]` — write the default TOML config.
+- `herdr-mods status [--repo DIR] [--app-home DIR] [--config PATH] [--json]`: inspect sync state for mods, shared modules, runtime config, and layout.
+- `herdr-mods sync [--check | --apply] [--repo DIR] [--app-home DIR] [--config PATH] [--prune-view] [--json]`: dry-run, fail on drift (`--check`), or apply atomic sync (`--apply`). Pass `--prune-view` to remove stale terminal keys from `view.json`.
+- `herdr-mods check [--repo DIR] [--json]`: stage each mod with its shared modules and run `herdr-app check`.
+- `herdr-mods init-config [--config PATH] [--force]`: write the default TOML config.
 
 On `--apply`, `herdr-mods` writes `~/.config/herdr-app/mods/.herdr-mods-config.json` so mods read user settings through `readTextFile`.
 

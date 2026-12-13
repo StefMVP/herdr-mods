@@ -4,7 +4,7 @@ export const RUNTIME_CONFIG_FILE = ".herdr-mods-config.json";
 
 export const DEFAULT_RUNTIME_CONFIG = Object.freeze({
   space_create: {
-    default_agent: "claude",
+    default_agent: "agy",
     quick_folders: [{ label: "Work", path: "~/Work" }],
   },
   bots: {

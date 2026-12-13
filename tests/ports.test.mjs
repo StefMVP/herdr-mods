@@ -167,13 +167,14 @@ test("agent-catalog-port prefers fleet clients and falls back to knownAgents", a
       stdout: JSON.stringify([
         { id: "claude", enabled: true, installed: true },
         { id: "claude-headless", enabled: true, installed: true },
-        { id: "agy", enabled: true, installed: true, aliases: ["antigravity"], default_model: "m2" },
+        { id: "agy", enabled: true, installed: true, aliases: ["antigravity"], default_model: "m2", lead_model: "m-lead" },
       ]),
     }),
     knownAgentsFn: async () => [{ key: "codex", installed: true }],
   });
   assert.equal(fleetList.length, 2);
   assert.equal(resolveClient("antigravity", fleetList), "agy");
+  assert.deepEqual(fleetList[1].argv, ["agy", "--model", "m-lead"]);
 
   const fallbackList = await loadAgentCatalog({
     execFn: async () => ({ code: 1, stdout: "" }),

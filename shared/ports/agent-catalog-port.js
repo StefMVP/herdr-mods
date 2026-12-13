@@ -26,8 +26,11 @@ export function clientsFromFleet(raw) {
     if (!c || typeof c !== "object" || typeof c.id !== "string" || !c.id || c.id.endsWith("-headless")) continue;
     if (c.enabled === false || c.installed === false) continue;
     const executable = typeof c.executable === "string" && c.executable ? c.executable : c.id;
-    const argv = c.id === "agy" && typeof c.default_model === "string" && c.default_model
-      ? [executable, "--model", c.default_model]
+    const preferredModel = typeof c.lead_model === "string" && c.lead_model
+      ? c.lead_model
+      : c.default_model;
+    const argv = c.id === "agy" && typeof preferredModel === "string" && preferredModel
+      ? [executable, "--model", preferredModel]
       : [executable];
     out.push({
       key: c.id,

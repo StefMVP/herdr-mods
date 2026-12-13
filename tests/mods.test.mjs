@@ -105,11 +105,11 @@ test("space-create resolves quick folders and agent choices without personal pat
     { id: "claude", enabled: true, installed: true },
     { id: "claude-headless", enabled: true, installed: true },
     { id: "codex", enabled: false, installed: true },
-    { id: "agy", enabled: true, installed: true, aliases: ["antigravity"], default_model: "m1" },
+    { id: "agy", enabled: true, installed: true, aliases: ["antigravity"], default_model: "m1", lead_model: "m-lead" },
   ]);
   assert.equal(fleetClients.length, 2);
-  assert.deepEqual(fleetClients[1].argv, ["agy", "--model", "m1"]);
-  assert.equal(resolveDefaultAgent(cfg, fleetClients), "claude");
+  assert.deepEqual(fleetClients[1].argv, ["agy", "--model", "m-lead"]);
+  assert.equal(resolveDefaultAgent(cfg, fleetClients), "agy");
 
   const fallbackClients = clientsFromKnownAgents([
     { key: "codex", name: "Codex", run: ["codex"], installed: true },

@@ -48,7 +48,7 @@ pub struct SpaceCreateConfig {
 impl Default for SpaceCreateConfig {
     fn default() -> Self {
         Self {
-            default_agent: "claude".to_string(),
+            default_agent: "agy".to_string(),
             quick_folders: vec![QuickFolder {
                 label: "Work".to_string(),
                 path: "~/Work".to_string(),

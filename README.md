@@ -86,7 +86,7 @@ sidebar_mode = "flow"         # "flow" | "split"
 link_handlers = ["folio-links"]
 
 [space_create]
-default_agent = "claude"
+default_agent = "agy"
 
 [[space_create.quick_folders]]
 label = "Work"

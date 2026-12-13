@@ -6,12 +6,13 @@ import { resolveFolioLink } from "../mods/folio-links/link.js";
 import {
   clientsFromFleet,
   clientsFromKnownAgents,
+  materializeLaunchArgv,
   resolveDefaultAgent,
   resolveDefaultAgentChoice,
   resolveQuickFolders,
 } from "../mods/space-create/main.js";
 import { botTooltip, parseBotState, resolveBotSpace } from "../mods/bots/main.js";
-import { matchAgentKey, recentFolders } from "../mods/bot-config/main.js";
+import { matchAgentKey, recentFolders, resolveBotAgentArgv } from "../mods/bot-config/main.js";
 import MutedToast from "../mods/toast-muted/main.js";
 
 test("runtime-config expands tilde and falls back safely on invalid JSON", () => {
@@ -195,6 +196,36 @@ test("bots and bot-config pure helpers parse state, match agents, and compute re
     { machine: null, folder: "/home/example/d" },
   ]);
   assert.deepEqual(recents, ["/home/example/a", "/home/example/b", "/home/example/d"]);
+
+  const agyClient = clientsFromFleet([
+    {
+      id: "agy",
+      executable: "agy",
+      enabled: true,
+      installed: true,
+      is_lead_default: true,
+      lead_argv: [
+        "agy",
+        "--dangerously-skip-permissions",
+        "--settings",
+        '{"trustedWorkspaces":["{cwd}"]}',
+        "--model",
+        "gemini-4-neon-xhigh",
+      ],
+    },
+  ])[0];
+  const spaceMat = materializeLaunchArgv(agyClient, "/tmp/demo-space");
+  assert.equal(spaceMat.kind, "ready");
+  if (spaceMat.kind === "ready") {
+    assert.ok(spaceMat.argv.every(a => !a.includes("{cwd}")));
+    assert.equal(spaceMat.argv[3], '{"trustedWorkspaces":["/tmp/demo-space"]}');
+  }
+  const botMat = resolveBotAgentArgv(agyClient, "/tmp/demo-bot");
+  assert.equal(botMat.kind, "ready");
+  if (botMat.kind === "ready") {
+    assert.ok(botMat.argv.every(a => !a.includes("{cwd}")));
+    assert.deepEqual(botMat.argv, ["agy", "--dangerously-skip-permissions", "--model", "gemini-4-neon-xhigh"]);
+  }
 });
 
 test("toast-muted closes overlay synchronously in init and respects checking()", () => {

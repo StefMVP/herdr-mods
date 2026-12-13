@@ -6,7 +6,10 @@ state_paths = [
   "crates/herdr-mods-core/src/view.rs",
   "shared/activity.js",
   "shared/desktop-activity.js",
+  "shared/ports/agent-catalog-port.js",
   "mods/spaces-working/main.js",
+  "mods/space-create/main.js",
+  "mods/bot-config/main.js",
 ]
 
 [[target]]
@@ -46,4 +49,20 @@ mutants = [
   "tests/sim_mutants/activity-no-revision-guard.patch",
   "tests/sim_mutants/activity-no-live-guard.patch",
   "tests/sim_mutants/activity-no-publish-gate.patch",
+]
+
+[[target]]
+id = "agent-launch-trust"
+cmd = ["node", "--import", "./tests/herdr-loader.mjs", "tests/sim_agent_launch.mjs", "--seed", "{seed}"]
+sources = [
+  "shared/ports/agent-catalog-port.js",
+  "mods/space-create/main.js",
+  "mods/bot-config/main.js",
+  "tests/sim_agent_launch.mjs",
+]
+seeds = 5
+timeout = 30
+mutants = [
+  "tests/sim_mutants/catalog-skip-cwd-expand.patch",
+  "tests/sim_mutants/catalog-skip-json-escape.patch",
 ]

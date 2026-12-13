@@ -10,9 +10,10 @@ import {
   clientsFromKnownAgents,
   findMatchingClient,
   loadAgentCatalog,
+  materializeLaunchArgv,
 } from "./ports/agent-catalog-port.js";
 
-export { clientsFromFleet, clientsFromKnownAgents };
+export { clientsFromFleet, clientsFromKnownAgents, materializeLaunchArgv };
 
 const RECENTS = "space-create.folders";
 
@@ -166,8 +167,15 @@ export default class CreateSpace extends View {
     this.phase = "submitting";
     this.error = null;
     const folder = this.folder.value().trim();
+    const materialized = materializeLaunchArgv(this.chosen(), folder);
+    if (materialized.kind !== "ready") {
+      this.phase = "error";
+      this.error = materialized.message;
+      cx.notify();
+      return;
+    }
     try {
-      run("space.new", { name: this.name.value().trim(), machine: this.machine, folder, argv: this.chosen().argv });
+      run("space.new", { name: this.name.value().trim(), machine: this.machine, folder, argv: materialized.argv });
     } catch (error) {
       this.phase = "error";
       this.error = String(error.message ?? error);

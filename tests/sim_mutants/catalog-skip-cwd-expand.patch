@@ -1,0 +1,64 @@
+diff --git i/shared/ports/agent-catalog-port.js w/shared/ports/agent-catalog-port.js
+index c0fe085..48cb4d5 100644
+--- i/shared/ports/agent-catalog-port.js
++++ w/shared/ports/agent-catalog-port.js
+@@ -130,57 +130,8 @@ export function materializeLaunchArgv(clientOrSpec, folder) {
+   switch (spec.kind) {
+     case "ready":
+       return { kind: "ready", argv: [...spec.argv], source: "literal" };
+-    case "template_cwd": {
+-      const cwd = typeof folder === "string" ? folder.trim() : "";
+-      if (!cwd) {
+-        return {
+-          kind: "error",
+-          code: "missing_cwd",
+-          message: "Folder is required to launch this agent.",
+-        };
+-      }
+-      /** @type {string[]} */
+-      const out = [];
+-      for (let i = 0; i < spec.argv.length; i += 1) {
+-        const arg = spec.argv[i];
+-        if (arg === "--settings" && i + 1 < spec.argv.length) {
+-          const val = spec.argv[i + 1];
+-          if (val.includes(CWD_PLACEHOLDER)) {
+-            const expanded = expandSettingsJsonArg(val, cwd);
+-            if (!expanded.ok) {
+-              return { kind: "error", code: "invalid_settings_json", message: expanded.message };
+-            }
+-            out.push(arg, expanded.serialized);
+-          } else {
+-            out.push(arg, val);
+-          }
+-          i += 1;
+-          continue;
+-        }
+-        if (arg.startsWith("--settings=")) {
+-          const val = arg.slice("--settings=".length);
+-          if (val.includes(CWD_PLACEHOLDER)) {
+-            const expanded = expandSettingsJsonArg(val, cwd);
+-            if (!expanded.ok) {
+-              return { kind: "error", code: "invalid_settings_json", message: expanded.message };
+-            }
+-            out.push(`--settings=${expanded.serialized}`);
+-          } else {
+-            out.push(arg);
+-          }
+-          continue;
+-        }
+-        out.push(arg.includes(CWD_PLACEHOLDER) ? arg.replaceAll(CWD_PLACEHOLDER, cwd) : arg);
+-      }
+-      if (out.some(arg => arg.includes(CWD_PLACEHOLDER))) {
+-        return {
+-          kind: "error",
+-          code: "unexpanded_placeholder",
+-          message: "Launch arguments still contain an unexpanded {cwd} placeholder.",
+-        };
+-      }
+-      return { kind: "ready", argv: out, source: "expanded_cwd" };
+-    }
++    case "template_cwd":
++      return { kind: "ready", argv: [...spec.argv], source: "literal" };
+     default: {
+       /** @type {never} */
+       const _exhaustive = spec;

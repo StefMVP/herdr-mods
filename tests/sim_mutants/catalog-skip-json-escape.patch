@@ -1,0 +1,28 @@
+diff --git i/shared/ports/agent-catalog-port.js w/shared/ports/agent-catalog-port.js
+index c0fe085..49ee687 100644
+--- i/shared/ports/agent-catalog-port.js
++++ w/shared/ports/agent-catalog-port.js
+@@ -67,22 +67,7 @@ function substituteJsonCwd(value, cwd) {
+  * @returns {{ ok: true, serialized: string } | { ok: false, message: string }}
+  */
+ function expandSettingsJsonArg(raw, cwd) {
+-  let parsed;
+-  try {
+-    parsed = JSON.parse(raw);
+-  } catch (err) {
+-    return { ok: false, message: `Invalid --settings JSON template: ${String(err?.message ?? err)}` };
+-  }
+-  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+-    return { ok: false, message: "Invalid --settings JSON template: expected object." };
+-  }
+-  const expanded = /** @type {Record<string, unknown>} */ (substituteJsonCwd(parsed, cwd));
+-  if (Array.isArray(expanded.trustedWorkspaces)) {
+-    const trusted = expanded.trustedWorkspaces.filter(v => typeof v === "string" && v.length > 0);
+-    if (!trusted.includes(cwd)) trusted.push(cwd);
+-    expanded.trustedWorkspaces = trusted;
+-  }
+-  return { ok: true, serialized: JSON.stringify(expanded) };
++  return { ok: true, serialized: raw.replaceAll(CWD_PLACEHOLDER, cwd) };
+ }
+ 
+ /**

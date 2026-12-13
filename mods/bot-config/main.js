@@ -9,10 +9,11 @@ import {
   clientsFromFleet,
   clientsFromKnownAgents,
   loadAgentCatalog,
+  resolveBotAgentArgv,
   resolveClient,
 } from "./ports/agent-catalog-port.js";
 
-export { clientsFromFleet, clientsFromKnownAgents };
+export { clientsFromFleet, clientsFromKnownAgents, resolveBotAgentArgv };
 export const matchAgentKey = resolveClient;
 
 const RECENTS = "space-create.folders";
@@ -155,11 +156,19 @@ export default class BotConfig extends View {
         triggers[0] = { ...triggers[0], schedule: sched, gate };
       }
     }
+    const botCwd = this.folder.value().trim() || this.work;
+    const botAgent = resolveBotAgentArgv(chosen, botCwd);
+    if (botAgent.kind !== "ready") {
+      this.phase = "error";
+      this.error = botAgent.message;
+      cx.notify();
+      return;
+    }
     const payload = {
       name: botName,
-      cwd: this.folder.value().trim() || this.work,
+      cwd: botCwd,
       warm: this.warm,
-      agent: chosen.argv,
+      agent: botAgent.argv,
       notify_policy: this.notifyPolicy,
       triggers,
       role_text: this.role.value().trim() || `# ${botName} Bot\n`,

@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 
 import { findLayoutNode, isSidebarNarrow, relativeAge } from "../shared/ui-kit.js";
 import {
@@ -17,9 +18,12 @@ import {
 } from "../shared/ports/bots-port.js";
 import { extractAlertSignals } from "../shared/ports/signals-port.js";
 import {
+  classifyLaunchArgv,
   clientsFromFleet,
   clientsFromKnownAgents,
   loadAgentCatalog,
+  materializeLaunchArgv,
+  resolveBotAgentArgv,
   resolveClient,
 } from "../shared/ports/agent-catalog-port.js";
 import { parseRuntimeConfig } from "../shared/runtime-config.js";
@@ -251,6 +255,91 @@ test("agent-catalog-port prefers lead_argv and preserves isLeadDefault with fall
   assert.equal(legacyClients[0].isLeadDefault, false);
   assert.deepEqual(legacyClients[1].argv, ["claude"]);
   assert.equal(legacyClients[1].isLeadDefault, false);
+});
+
+test("agent-catalog-port classifies templates and materializes {cwd} safely for spaces, quotes, and bots", () => {
+  const clients = clientsFromFleet([
+    {
+      id: "agy",
+      executable: "agy",
+      enabled: true,
+      installed: true,
+      is_lead_default: true,
+      lead_argv: [
+        "agy",
+        "--dangerously-skip-permissions",
+        "--settings",
+        '{"trustedWorkspaces":["{cwd}"]}',
+        "--model",
+        "gemini-4-neon-xhigh",
+      ],
+    },
+    {
+      id: "claude",
+      executable: "claude",
+      enabled: true,
+      installed: true,
+      lead_argv: ["claude", "--dangerously-skip-permissions"],
+    },
+  ]);
+
+  assert.equal(clients[0].launch.kind, "template_cwd");
+  assert.equal(clients[1].launch.kind, "ready");
+
+  const missing = materializeLaunchArgv(clients[0], "   ");
+  assert.equal(missing.kind, "error");
+  if (missing.kind === "error") assert.equal(missing.code, "missing_cwd");
+
+  const folder = '/tmp/my "quoted" dir/repo';
+  const materialized = materializeLaunchArgv(clients[0], folder);
+  assert.equal(materialized.kind, "ready");
+  if (materialized.kind === "ready") {
+    assert.equal(materialized.source, "expanded_cwd");
+    assert.ok(materialized.argv.every(a => !a.includes("{cwd}")));
+    const idx = materialized.argv.indexOf("--settings");
+    assert.ok(idx >= 0);
+    const parsed = JSON.parse(materialized.argv[idx + 1]);
+    assert.deepEqual(parsed, { trustedWorkspaces: [folder] });
+  }
+
+  const malformed = materializeLaunchArgv(
+    classifyLaunchArgv(["agy", "--settings", '{"trustedWorkspaces":["{cwd}"']),
+    "/tmp/repo",
+  );
+  assert.equal(malformed.kind, "error");
+  if (malformed.kind === "error") assert.equal(malformed.code, "invalid_settings_json");
+
+  const botArgv = resolveBotAgentArgv(clients[0], "/tmp/bot-dir");
+  assert.equal(botArgv.kind, "ready");
+  if (botArgv.kind === "ready") {
+    assert.equal(botArgv.strippedTemplateSettings, true);
+    assert.deepEqual(botArgv.argv, ["agy", "--dangerously-skip-permissions", "--model", "gemini-4-neon-xhigh"]);
+  }
+
+  // Real binary contract when `fleet` is installed: `fleet clients --json` must materialize cleanly.
+  let rawFleetJson = null;
+  try {
+    rawFleetJson = execFileSync("fleet", ["clients", "--json"], { encoding: "utf8", timeout: 5000 });
+  } catch {
+    rawFleetJson = null;
+  }
+  if (rawFleetJson) {
+    const liveClients = clientsFromFleet(JSON.parse(rawFleetJson));
+    const liveAgy = liveClients.find(c => c.key === "agy");
+    if (liveAgy) {
+      const liveMat = materializeLaunchArgv(liveAgy, "/tmp/live-contract-dir");
+      assert.equal(liveMat.kind, "ready");
+      if (liveMat.kind === "ready") {
+        assert.ok(liveMat.argv.every(a => !a.includes("{cwd}")));
+        const settingsIdx = liveMat.argv.indexOf("--settings");
+        if (settingsIdx >= 0) {
+          const parsed = JSON.parse(liveMat.argv[settingsIdx + 1]);
+          assert.ok(Array.isArray(parsed.trustedWorkspaces));
+          assert.ok(parsed.trustedWorkspaces.includes("/tmp/live-contract-dir"));
+        }
+      }
+    }
+  }
 });
 
 test("sidebar-flow pure visibility helpers honor runtime config and data presence", () => {

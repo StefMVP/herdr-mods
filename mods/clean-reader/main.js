@@ -67,9 +67,15 @@ export default class CleanReader extends View {
     this.lastDigest = "";
     this.parsed = { adapter: "generic", blocks: [], liveProgress: null, liveStatus: null, queued: [], needsAttention: null };
     this.expandedKeys = new Set();
-    this.error = null;
-    this.inputFocused = false;
-    this.focusState = { active: false, terminal: null, windowActive: false, focusSeq: 0 };
+    /** @type {{ kind: "none" } | { kind: "error", message: string }} */
+    this.notice = { kind: "none" };
+    this.composer = {
+      focused: false,
+      active: false,
+      terminal: null,
+      windowActive: false,
+      focusSeq: 0,
+    };
     this.handle = cx.focus_handle();
 
     const part = props()?.part ?? "view";
@@ -77,8 +83,8 @@ export default class CleanReader extends View {
       this.scroll = ScrollHandle.new();
       this.input = InputState.new({ placeholder: "Reply or queue…" });
       this.input.on("change", (_e, cx) => cx.notify());
-      this.input.on("focus", (_e, cx) => { this.inputFocused = true; cx.notify(); });
-      this.input.on("blur", (_e, cx) => { this.inputFocused = false; cx.notify(); });
+      this.input.on("focus", (_e, cx) => { this.composer.focused = true; cx.notify(); });
+      this.input.on("blur", (_e, cx) => { this.composer.focused = false; cx.notify(); });
       this.input.on("submit", (_e, cx) => this.sendReply(cx));
     }
 
@@ -155,8 +161,8 @@ export default class CleanReader extends View {
       windowActive: window()?.active !== false,
       focusSeq: Number(shared(SHARED_FOCUS_SEQ_KEY) ?? 0),
     };
-    const action = resolveComposerFocusAction(this.focusState, next);
-    this.focusState = next;
+    const action = resolveComposerFocusAction(this.composer, next);
+    this.composer = { ...next, focused: this.composer.focused };
     if (action === "focus") {
       this.focusComposer(cx);
     } else if (action === "blur") {
@@ -228,7 +234,7 @@ export default class CleanReader extends View {
           const digest = `${target.adapterId}:${textDigest(raw)}`;
           if (switched || digest !== this.lastDigest) {
             this.lastDigest = digest;
-            this.error = null;
+            this.notice = { kind: "none" };
             const prevBlocksLen = this.parsed.blocks.length;
             const pinned = switched || this.isNearBottom();
             this.parsed = parseTranscript(target.adapterId, raw);
@@ -244,7 +250,7 @@ export default class CleanReader extends View {
         }
       } catch (err) {
         if (this.lifecycle.isAlive()) {
-          this.error = String(err?.message ?? err);
+          this.notice = { kind: "error", message: String(err?.message ?? err) };
           cx.notify();
         }
       }
@@ -270,7 +276,7 @@ export default class CleanReader extends View {
     const target = this.currentTarget();
     if (!text || !target.terminal) return;
     if (!this.sendSlot.tryEnter(this.lifecycle)) return;
-    this.error = null;
+    this.notice = { kind: "none" };
     cx.notify();
     const args = ["send", target.terminal, text];
     if (target.status === "blocked") args.push("--force");
@@ -288,10 +294,10 @@ export default class CleanReader extends View {
           this.lastPollAt = 0;
           this.refresh(cx, target);
         } else {
-          this.error = (res.stderr || res.stdout || "Could not send message").trim();
+          this.notice = { kind: "error", message: (res.stderr || res.stdout || "Could not send message").trim() };
         }
       } catch (err) {
-        if (this.lifecycle.isAlive()) this.error = String(err?.message ?? err);
+        if (this.lifecycle.isAlive()) this.notice = { kind: "error", message: String(err?.message ?? err) };
       }
       this.sendSlot.finish();
       if (this.lifecycle.isAlive()) cx.notify();
@@ -305,7 +311,7 @@ export default class CleanReader extends View {
       try {
         await hc(["keys", target.terminal, ...keys]);
       } catch (err) {
-        if (this.lifecycle.isAlive()) this.error = String(err?.message ?? err);
+        if (this.lifecycle.isAlive()) this.notice = { kind: "error", message: String(err?.message ?? err) };
       }
       if (!this.lifecycle.isAlive()) return;
       this.lastPollAt = 0;
@@ -694,7 +700,7 @@ export default class CleanReader extends View {
       .id("clean-reader-view").track_focus(this.handle).size_full().min_h(0)
       .bg(t.background).text_color(t.foreground).font_family(monoFont)
       .on_key_down((e, cx) => {
-        if (!isActive || this.inputFocused) return;
+        if (!isActive || this.composer.focused) return;
         const k = String(e?.key ?? "");
         const mod = Boolean(e?.modifiers?.control || e?.modifiers?.platform || e?.modifiers?.alt);
         if (!mod && k.length === 1) this.input?.focus();
@@ -731,8 +737,8 @@ export default class CleanReader extends View {
       )
       .when(Boolean(liveFooter), el => el.child(liveFooter))
       .when(Boolean(queuedStrip), el => el.child(queuedStrip))
-      .when(Boolean(this.error), el => el.child(
-        div().px(16).py(6).border_t(1).border_color(t.border).text_size(sz.meta).text_color(t.blocked).child(this.error),
+      .when(this.notice.kind === "error", el => el.child(
+        div().px(16).py(6).border_t(1).border_color(t.border).text_size(sz.meta).text_color(t.blocked).child(this.notice.message),
       ))
       .child(
         h_flex().id("rd-composer").w_full().flex_none().px(16).py(10).gap(8).items_center()
@@ -740,7 +746,7 @@ export default class CleanReader extends View {
           .child(
             div().flex_1().min_w(0).child(
               Input.new(this.input).h(36).px(10).rounded(6).border_1()
-                .border_color(this.inputFocused ? t.accent : t.input)
+                .border_color(this.composer.focused ? t.accent : t.input)
                 .bg(t.surface).font_family(monoFont).text_size(sz.prose).text_color(t.foreground),
             ),
           )

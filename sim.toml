@@ -49,6 +49,7 @@ mutants = [
   "tests/sim_mutants/activity-no-revision-guard.patch",
   "tests/sim_mutants/activity-no-live-guard.patch",
   "tests/sim_mutants/activity-no-publish-gate.patch",
+  "tests/sim_mutants/activity-ag-auth-no-screen-gate.patch",
 ]
 
 [[target]]

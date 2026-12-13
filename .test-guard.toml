@@ -4,3 +4,11 @@ packs = ["ops-docker"]
 min_bool_fields = 3
 check_stringly_status = true
 strict_unit_dir = true
+
+[[rules]]
+id = "no-legacy-panel-lifecycle-booleans"
+scope = "repo"
+paths = ["mods/**/*.js"]
+pattern = '\bthis\.(?:alive|pausedWhileHidden|loading|loadingBots|loadingReports|loadingSignals|sending|refreshing)\s*='
+message = "Never use overlapping panel lifecycle or single-flight boolean flags in mods; use PanelLifecycle and AsyncSlot from shared/ui-kit.js."
+fix = "Replace boolean lifecycle/loading flags with PanelLifecycle and AsyncSlot from ./ui-kit.js."

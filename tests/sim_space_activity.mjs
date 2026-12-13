@@ -139,4 +139,20 @@ for (let step = 0; step < 30; step++) {
   }
 }
 
+// Invariant: Antigravity transient startup `blocked` (`kind: "auth"`) MUST require screen confirmation.
+const agAuthTerm = {
+  ...term,
+  state: "live",
+  status: "blocked",
+  report: { app: "antigravity", state: "blocked", kind: "auth", msg: "Sign in required" },
+};
+const unconfirmedThread = desktopThread(agAuthTerm, "blocked", { activity: "unknown", app: "antigravity", forks: 0 }, true);
+if (unconfirmedThread.phase === "blocked") {
+  failInvariant("ag_auth_requires_screen_confirmation", `unconfirmed AG auth surfaced phase=${unconfirmedThread.phase}`);
+}
+const confirmedThread = desktopThread(agAuthTerm, "blocked", { activity: "blocked", app: "antigravity", forks: 0 }, true);
+if (confirmedThread.phase !== "blocked") {
+  failInvariant("ag_auth_confirmed_screen_surfaces_blocked", `confirmed AG auth screen got phase=${confirmedThread.phase}`);
+}
+
 emit("pass", { seed, steps: 30, final_now: now });

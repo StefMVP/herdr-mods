@@ -36,4 +36,5 @@ if [[ ${1:-} == --mutants ]]; then
   reject ThreadActivity Wait WaitIsWorking
   reject ThreadActivity Unavailable UnavailableCountsZero
   reject ThreadActivity Report ReportedWorkIsVisible
+  reject ThreadActivity AuthScreen UnconfirmedBlockRequiresScreen
 fi

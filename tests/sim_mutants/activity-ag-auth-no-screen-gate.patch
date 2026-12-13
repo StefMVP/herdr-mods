@@ -1,0 +1,14 @@
+diff --git a/shared/activity.js b/shared/activity.js
+--- a/shared/activity.js
++++ b/shared/activity.js
+@@ -93,8 +93,7 @@ export function needsScreenConfirmation(report) {
+ export function needsScreenConfirmation(report) {
+   if (!report) return false;
+   const app = interactiveApp(report.app);
+   if (app === "antigravity") {
+-    return report.kind === "auth"
+-      || (typeof report.msg === "string" && /^approve plan\??$/iu.test(report.msg.trim()));
++    return typeof report.msg === "string" && /^approve plan\??$/iu.test(report.msg.trim());
+   }
+   return app !== null && (report.kind === "permission" || report.kind === "question");
+ }

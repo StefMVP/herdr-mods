@@ -21,6 +21,7 @@ import {
 } from "./desktop-activity.js";
 import { expandHome, loadRuntimeConfig, parseRuntimeConfig } from "./runtime-config.js";
 import {
+  AsyncSlot,
   PanelLifecycle,
   findLayoutNode,
   isSidebarNarrow,
@@ -48,12 +49,15 @@ const base = (path) => path.replace(/\/+$/, "").split("/").pop();
 export default class Spaces extends View {
   init(_props, cx) {
     this.config = parseRuntimeConfig(null);
-    this.git = {};
-    this.checked = {};
-    this.unsure = new Set();
+    /** @type {Record<string, { phase: "repo", info: any, checkedAt: number } | { phase: "not_repo" | "unsure", info: null, checkedAt: number }>} */
+    this.gitProbes = {};
     this.pending = new Set();
-    this.busy = {};
-    this.ready = {};
+    /** @type {Record<string, "busy" | "idle">} */
+    this.panePhase = {};
+    /** @type {Record<string, "ready" | "not_ready">} */
+    this.machinePhase = {};
+    this.gitSlot = new AsyncSlot();
+    this.botSpacesWatchSlot = new AsyncSlot();
     this.at = {};
     this.watching = new Set();
     this.shown = new Set(spaces().map((s) => s.id));
@@ -138,35 +142,40 @@ export default class Spaces extends View {
     const at = {};
     for (const s of sp) at[s.id] = where(s, ps);
     const keys = new Set(Object.values(at).filter((k) => JSON.parse(k)[1]));
-    const due = new Set([...keys].filter((k) => !(k in this.git)));
+    const due = new Set([...keys].filter((k) => !(k in this.gitProbes)));
     for (const [id, k] of Object.entries(at)) if (this.at[id] && this.at[id] !== k && keys.has(k)) due.add(k);
     this.at = at;
     const spaceOf = {};
     for (const s of sp) for (const t of s.tabs ?? []) spaceOf[t.id] = s;
-    const busy = {};
+    const nextPanePhase = {};
     for (const p of ps) {
       if (!p.terminal || !spaceOf[p.tab]) continue;
-      busy[p.pane] = p.status === "working" || !(p.program?.shell || p.program?.agent);
-      if (this.busy[p.pane] && !busy[p.pane]) this.sameRepo(at[spaceOf[p.tab].id], keys).forEach((k) => due.add(k));
+      nextPanePhase[p.pane] = (p.status === "working" || !(p.program?.shell || p.program?.agent)) ? "busy" : "idle";
+      if (this.panePhase[p.pane] === "busy" && nextPanePhase[p.pane] === "idle") {
+        this.sameRepo(at[spaceOf[p.tab].id], keys).forEach((k) => due.add(k));
+      }
     }
-    this.busy = busy;
+    this.panePhase = nextPanePhase;
     for (const m of machines()) {
-      const ready = m.layout === "ready";
-      if (ready && this.ready[m.name] === false) for (const k of keys) if (JSON.parse(k)[0] === m.name) due.add(k);
-      this.ready[m.name] = ready;
+      const nextPhase = m.layout === "ready" ? "ready" : "not_ready";
+      if (nextPhase === "ready" && this.machinePhase[m.name] === "not_ready") {
+        for (const k of keys) if (JSON.parse(k)[0] === m.name) due.add(k);
+      }
+      this.machinePhase[m.name] = nextPhase;
     }
     if (window()?.active) {
       for (const k of keys) {
-        const asks = this.git[k] || this.unsure.has(k);
-        if (asks && !this.folded.has(JSON.parse(k)[0]) && now - (this.checked[k] ?? 0) > FALLBACK) due.add(k);
+        const probe = this.gitProbes[k];
+        const asks = probe && (probe.phase === "repo" || probe.phase === "unsure");
+        if (asks && !this.folded.has(JSON.parse(k)[0]) && now - probe.checkedAt > FALLBACK) due.add(k);
       }
     }
     return due;
   }
 
   sameRepo(key, keys) {
-    const repo = this.git[key]?.repo;
-    return [key, ...(repo ? [...keys].filter((k) => this.git[k]?.repo === repo) : [])];
+    const repo = this.gitProbes[key]?.info?.repo;
+    return [key, ...(repo ? [...keys].filter((k) => this.gitProbes[k]?.info?.repo === repo) : [])];
   }
 
   refreshMachines(cx) {
@@ -229,30 +238,34 @@ export default class Spaces extends View {
 
   refreshGit(keys, cx) {
     for (const k of keys) this.pending.add(k);
-    if (this.refreshing) return;
-    this.refreshing = true;
+    if (!this.gitSlot.tryEnter(this.lifecycle)) return;
     cx.spawn(async (cx) => {
-      while (this.pending.size) {
+      while (this.pending.size && this.lifecycle.isAlive()) {
         const batch = [...this.pending];
         this.pending.clear();
         for (const key of batch) await this.check(key, cx);
       }
-      const used = new Set(Object.values(this.git).filter(Boolean).map((g) => JSON.parse(g.repo)).filter(([on]) => !on).map(([, repo]) => repo));
+      const used = new Set(
+        Object.values(this.gitProbes)
+          .filter((p) => p.phase === "repo" && p.info)
+          .map((p) => JSON.parse(p.info.repo))
+          .filter(([on]) => !on)
+          .map(([, repo]) => repo),
+      );
       for (const repo of this.watching) if (!used.has(repo)) this.watching.delete(repo);
-      this.refreshing = false;
-      cx.notify();
+      this.gitSlot.finish();
+      if (this.lifecycle.isAlive()) cx.notify();
     });
   }
 
   async check(key, cx) {
     const [on, cwd] = JSON.parse(key);
-    this.checked[key] = Date.now();
-    this.unsure.delete(key);
+    const checkedAt = Date.now();
     try {
       const r = await exec("git", ["--no-optional-locks", "-c", "core.fsmonitor=false", "status", "--porcelain=v2", "--branch"], { cwd, on });
       if (r.code !== 0) {
-        if (!/not a git repository/i.test(r.stderr)) this.unsure.add(key);
-        this.git[key] = null;
+        const phase = /not a git repository/i.test(r.stderr) ? "not_repo" : "unsure";
+        this.gitProbes[key] = { phase, info: null, checkedAt };
         return;
       }
       const top = await exec("git", ["rev-parse", "--show-toplevel"], { cwd, on });
@@ -268,11 +281,13 @@ export default class Spaces extends View {
           info.behind = Math.abs(parseInt(b, 10)) || 0;
         }
       }
-      this.git[key] = info;
+      this.gitProbes[key] = { phase: "repo", info, checkedAt };
       if (!on) this.watch(repo, cx);
     } catch {
-      this.git[key] ??= null;
-      this.unsure.add(key);
+      const prev = this.gitProbes[key];
+      this.gitProbes[key] = prev?.phase === "repo"
+        ? { phase: "unsure", info: prev.info, checkedAt }
+        : { phase: "unsure", info: null, checkedAt };
     }
   }
 
@@ -281,10 +296,12 @@ export default class Spaces extends View {
     this.watching.add(repo);
     cx.spawn(async (cx) => {
       try {
-        while (this.watching.has(repo)) {
+        while (this.watching.has(repo) && this.lifecycle.isAlive()) {
           await watchFolder(repo);
           const mine = JSON.stringify([null, repo]);
-          if (this.watching.has(repo)) this.refreshGit(Object.keys(this.git).filter((k) => this.git[k]?.repo === mine), cx);
+          if (this.watching.has(repo) && this.lifecycle.isAlive()) {
+            this.refreshGit(Object.keys(this.gitProbes).filter((k) => this.gitProbes[k]?.info?.repo === mine), cx);
+          }
         }
       } catch { this.watching.delete(repo); }
     });
@@ -295,8 +312,7 @@ export default class Spaces extends View {
   }
 
   watchBotSpaces(cx) {
-    if (checking() || this.watchingBotSpaces) return;
-    this.watchingBotSpaces = true;
+    if (checking() || !this.botSpacesWatchSlot.tryEnter(this.lifecycle)) return;
     const dir = expandHome(this.config?.bots?.state_dir ?? "~/.local/share/herdr-bots", home());
     const path = `${dir}/state.json`;
     const refresh = async cx => {
@@ -329,9 +345,9 @@ export default class Spaces extends View {
     const sp = spaces(), ps = panes();
     const hideBots = this.config?.spaces_working?.hide_bot_spaces !== false;
     const botSpaceIds = hideBots && findLayoutNode(layout(), "bots") ? this.botSpaceIds : null;
-    const ready = (w) => this.shown.has(w.id) || where(w, ps) in this.git || Date.now() - (this.born[w.id] ??= Date.now()) > 1500;
+    const ready = (w) => this.shown.has(w.id) || where(w, ps) in this.gitProbes || Date.now() - (this.born[w.id] ??= Date.now()) > 1500;
     for (const w of sp) if (!this.shown.has(w.id) && ready(w)) this.shown.add(w.id);
-    const list = sp.map((w, i) => ({ w, i, g: this.git[where(w, ps)] ?? null }))
+    const list = sp.map((w, i) => ({ w, i, g: this.gitProbes[where(w, ps)]?.info ?? null }))
       .filter(r => this.shown.has(r.w.id) && !botSpaceIds?.has(r.w.id));
     const mains = new Set(list.filter((r) => r.g && !r.g.linked).map((r) => r.g.repo));
     const nested = (r) => r.g?.linked && mains.has(r.g.repo);

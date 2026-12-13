@@ -8,8 +8,8 @@ import { expandHome, loadRuntimeConfig, parseRuntimeConfig } from "./runtime-con
 import {
   clientsFromFleet,
   clientsFromKnownAgents,
+  findMatchingClient,
   loadAgentCatalog,
-  resolveClient,
 } from "./ports/agent-catalog-port.js";
 
 export { clientsFromFleet, clientsFromKnownAgents };
@@ -27,8 +27,41 @@ export function resolveQuickFolders(config, userHome) {
     .filter(f => Boolean(f.path));
 }
 
+/**
+ * @typedef {"fleet-lead-default" | "config-default" | "first-available" | "none"} DefaultAgentSource
+ * @typedef {{ key: string, source: DefaultAgentSource }} DefaultAgentChoice
+ */
+
+/**
+ * Resolves the initial agent selection and its explicit source.
+ * @param {any} config
+ * @param {readonly import("./ports/agent-catalog-port.js").AgentClient[]} clients
+ * @returns {DefaultAgentChoice}
+ */
+export function resolveDefaultAgentChoice(config, clients) {
+  if (!Array.isArray(clients) || clients.length === 0) {
+    return { key: "", source: "none" };
+  }
+  const configured = typeof config?.space_create?.default_agent === "string"
+    ? config.space_create.default_agent.trim()
+    : "";
+  const fleetLead = clients.find(c => c.isLeadDefault === true) ?? null;
+  const configMatch = configured ? findMatchingClient(configured, clients) : null;
+
+  if (fleetLead && (!configured || configMatch?.key === fleetLead.key)) {
+    return { key: fleetLead.key, source: "fleet-lead-default" };
+  }
+  if (configMatch) {
+    return { key: configMatch.key, source: "config-default" };
+  }
+  if (fleetLead) {
+    return { key: fleetLead.key, source: "fleet-lead-default" };
+  }
+  return { key: clients[0].key, source: "first-available" };
+}
+
 export function resolveDefaultAgent(config, clients) {
-  return resolveClient(config?.space_create?.default_agent ?? "", clients);
+  return resolveDefaultAgentChoice(config, clients).key;
 }
 
 export default class CreateSpace extends View {

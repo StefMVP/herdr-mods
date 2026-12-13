@@ -184,8 +184,73 @@ test("agent-catalog-port prefers fleet clients and falls back to knownAgents", a
     ],
   });
   assert.deepEqual(fallbackList.map(c => c.key), ["codex"]);
+  assert.equal(fallbackList[0].isLeadDefault, false);
   assert.equal(clientsFromFleet(null).length, 0);
   assert.equal(clientsFromKnownAgents(null).length, 0);
+});
+
+test("agent-catalog-port prefers lead_argv and preserves isLeadDefault with fallback for older fleet", () => {
+  const inputLeadArgv = ["agy", "--model", "gemini-4-neon-xhigh", "--dangerously-skip-permissions"];
+  const clients = clientsFromFleet([
+    {
+      id: "agy",
+      executable: "agy",
+      enabled: true,
+      installed: true,
+      is_lead_default: true,
+      default_model: "m-default",
+      lead_model: "m-lead",
+      lead_argv: inputLeadArgv,
+    },
+    {
+      id: "claude",
+      executable: "claude",
+      enabled: true,
+      installed: true,
+      is_lead_default: false,
+      lead_argv: ["claude", "--model", "claude-opus-5-5"],
+    },
+    {
+      id: "codex",
+      executable: "codex",
+      enabled: true,
+      installed: true,
+    },
+  ]);
+
+  assert.equal(clients.length, 3);
+  assert.deepEqual(clients[0].argv, ["agy", "--model", "gemini-4-neon-xhigh", "--dangerously-skip-permissions"]);
+  assert.equal(clients[0].isLeadDefault, true);
+  inputLeadArgv.push("--mutated");
+  assert.deepEqual(clients[0].argv, ["agy", "--model", "gemini-4-neon-xhigh", "--dangerously-skip-permissions"]);
+
+  assert.deepEqual(clients[1].argv, ["claude", "--model", "claude-opus-5-5"]);
+  assert.equal(clients[1].isLeadDefault, false);
+
+  assert.deepEqual(clients[2].argv, ["codex"]);
+  assert.equal(clients[2].isLeadDefault, false);
+
+  const legacyClients = clientsFromFleet([
+    {
+      id: "agy",
+      executable: "agy",
+      enabled: true,
+      installed: true,
+      default_model: "m-default",
+      lead_argv: [],
+    },
+    {
+      id: "claude",
+      executable: "claude",
+      enabled: true,
+      installed: true,
+      lead_argv: [""],
+    },
+  ]);
+  assert.deepEqual(legacyClients[0].argv, ["agy", "--model", "m-default"]);
+  assert.equal(legacyClients[0].isLeadDefault, false);
+  assert.deepEqual(legacyClients[1].argv, ["claude"]);
+  assert.equal(legacyClients[1].isLeadDefault, false);
 });
 
 test("sidebar-flow pure visibility helpers honor runtime config and data presence", () => {

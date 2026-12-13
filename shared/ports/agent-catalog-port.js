@@ -11,7 +11,18 @@ export const CLIENT_LABELS = Object.freeze({
   pi: "Pi",
 });
 
-/** @typedef {{ key: string, aliases: string[], label: string, argv: string[], installed: boolean }} AgentClient */
+/** @typedef {{ key: string, aliases: string[], label: string, argv: string[], installed: boolean, isLeadDefault: boolean }} AgentClient */
+
+/**
+ * Returns a copy of `rawArgv` when it is a non-empty array of non-empty strings.
+ * @param {unknown} rawArgv
+ * @returns {string[] | null}
+ */
+function parseArgv(rawArgv) {
+  if (!Array.isArray(rawArgv) || rawArgv.length === 0) return null;
+  if (!rawArgv.every(arg => typeof arg === "string" && arg.trim().length > 0)) return null;
+  return [...rawArgv];
+}
 
 /**
  * Normalizes `fleet clients --json` output into selectable interactive clients.
@@ -29,15 +40,18 @@ export function clientsFromFleet(raw) {
     const preferredModel = typeof c.lead_model === "string" && c.lead_model
       ? c.lead_model
       : c.default_model;
-    const argv = c.id === "agy" && typeof preferredModel === "string" && preferredModel
-      ? [executable, "--model", preferredModel]
-      : [executable];
+    const leadArgv = parseArgv(c.lead_argv);
+    const argv = leadArgv
+      ?? (c.id === "agy" && typeof preferredModel === "string" && preferredModel
+        ? [executable, "--model", preferredModel]
+        : [executable]);
     out.push({
       key: c.id,
       aliases: Array.isArray(c.aliases) ? c.aliases.filter(a => typeof a === "string") : [],
       label: CLIENT_LABELS[/** @type {keyof typeof CLIENT_LABELS} */ (c.id)] ?? c.id,
       argv,
       installed: true,
+      isLeadDefault: c.is_lead_default === true,
     });
   }
   return out;
@@ -58,7 +72,20 @@ export function clientsFromKnownAgents(list) {
       label: CLIENT_LABELS[/** @type {keyof typeof CLIENT_LABELS} */ (a.key)] ?? a.name ?? a.key,
       argv: Array.isArray(a.run) && a.run.length ? a.run : [a.key],
       installed: true,
+      isLeadDefault: false,
     }));
+}
+
+/**
+ * Finds a client matching a preferred key, executable, or alias.
+ * @param {string | null | undefined} preferred
+ * @param {readonly AgentClient[]} clients
+ * @returns {AgentClient | null}
+ */
+export function findMatchingClient(preferred, clients) {
+  if (!preferred || !Array.isArray(clients) || clients.length === 0) return null;
+  return clients.find(c =>
+    c.key === preferred || c.argv?.[0] === preferred || (c.aliases ?? []).includes(preferred)) ?? null;
 }
 
 /**
@@ -69,12 +96,8 @@ export function clientsFromKnownAgents(list) {
  */
 export function resolveClient(preferred, clients) {
   if (!Array.isArray(clients) || clients.length === 0) return preferred ?? "";
-  if (preferred) {
-    const hit = clients.find(c =>
-      c.key === preferred || c.argv?.[0] === preferred || (c.aliases ?? []).includes(preferred));
-    if (hit) return hit.key;
-  }
-  return clients[0].key;
+  const hit = findMatchingClient(preferred, clients);
+  return hit ? hit.key : clients[0].key;
 }
 
 /**

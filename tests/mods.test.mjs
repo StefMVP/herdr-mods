@@ -7,6 +7,7 @@ import {
   clientsFromFleet,
   clientsFromKnownAgents,
   resolveDefaultAgent,
+  resolveDefaultAgentChoice,
   resolveQuickFolders,
 } from "../mods/space-create/main.js";
 import { botTooltip, parseBotState, resolveBotSpace } from "../mods/bots/main.js";
@@ -117,6 +118,59 @@ test("space-create resolves quick folders and agent choices without personal pat
   ]);
   assert.equal(fallbackClients.length, 1);
   assert.equal(resolveDefaultAgent(cfg, fallbackClients), "codex");
+});
+
+test("space-create resolveDefaultAgentChoice models fleet lead default, config override, fallback, and empty states", () => {
+  const fleetClients = clientsFromFleet([
+    { id: "claude", enabled: true, installed: true, is_lead_default: false },
+    {
+      id: "agy",
+      enabled: true,
+      installed: true,
+      is_lead_default: true,
+      aliases: ["antigravity"],
+      lead_argv: ["agy", "--model", "gemini-4-neon-xhigh"],
+    },
+  ]);
+
+  assert.deepEqual(
+    resolveDefaultAgentChoice({ space_create: { default_agent: "" } }, fleetClients),
+    { key: "agy", source: "fleet-lead-default" },
+  );
+  assert.deepEqual(
+    resolveDefaultAgentChoice({}, fleetClients),
+    { key: "agy", source: "fleet-lead-default" },
+  );
+  assert.deepEqual(
+    resolveDefaultAgentChoice({ space_create: { default_agent: "antigravity" } }, fleetClients),
+    { key: "agy", source: "fleet-lead-default" },
+  );
+  assert.deepEqual(
+    resolveDefaultAgentChoice({ space_create: { default_agent: "claude" } }, fleetClients),
+    { key: "claude", source: "config-default" },
+  );
+  assert.equal(resolveDefaultAgent({ space_create: { default_agent: "claude" } }, fleetClients), "claude");
+  assert.deepEqual(
+    resolveDefaultAgentChoice({ space_create: { default_agent: "missing" } }, fleetClients),
+    { key: "agy", source: "fleet-lead-default" },
+  );
+
+  const noLeadClients = clientsFromKnownAgents([
+    { key: "codex", name: "Codex", run: ["codex"], installed: true },
+    { key: "claude", name: "Claude", run: ["claude"], installed: true },
+  ]);
+  assert.deepEqual(
+    resolveDefaultAgentChoice({ space_create: { default_agent: "claude" } }, noLeadClients),
+    { key: "claude", source: "config-default" },
+  );
+  assert.deepEqual(
+    resolveDefaultAgentChoice({ space_create: { default_agent: "missing" } }, noLeadClients),
+    { key: "codex", source: "first-available" },
+  );
+  assert.deepEqual(
+    resolveDefaultAgentChoice({ space_create: { default_agent: "agy" } }, []),
+    { key: "", source: "none" },
+  );
 });
 
 test("bots and bot-config pure helpers parse state, match agents, and compute recents", () => {

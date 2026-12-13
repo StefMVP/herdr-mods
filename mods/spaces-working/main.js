@@ -21,6 +21,7 @@ import {
 } from "./desktop-activity.js";
 import { expandHome, loadRuntimeConfig, parseRuntimeConfig } from "./runtime-config.js";
 import {
+  PanelLifecycle,
   findLayoutNode,
   isSidebarNarrow,
   sectionHeading,
@@ -65,7 +66,7 @@ export default class Spaces extends View {
     this.folded = new Set(JSON.parse(localStorage.getItem("machines.folded") ?? "[]"));
     this.foldedRepos = new Set(JSON.parse(localStorage.getItem("repos.folded") ?? "[]"));
     this.botSpaceIds = new Set();
-    this.pausedWhileHidden = false;
+    this.lifecycle = new PanelLifecycle();
     this.agentScreens = new ActivityScreens();
 
     if (checking()) return;
@@ -83,12 +84,12 @@ export default class Spaces extends View {
     cx.timer.every(250, (cx) => this.checkNew(cx));
   }
 
+  close() {
+    this.lifecycle.close();
+  }
+
   pollAgentScreens(cx) {
-    if (checking()) return;
-    if (window()?.visible === false) {
-      this.pausedWhileHidden = true;
-      return;
-    }
+    if (checking() || !this.lifecycle.canPoll(window()?.visible)) return;
     const targets = terminals().map(screenTarget);
     this.screenTargets = targets;
     const mode = this.config?.spaces_working?.activity_read_mode ?? "in_process_then_hc";
@@ -124,11 +125,7 @@ export default class Spaces extends View {
   }
 
   checkNew(cx) {
-    if (checking()) return;
-    if (window()?.visible === false) {
-      this.pausedWhileHidden = true;
-      return;
-    }
+    if (checking() || !this.lifecycle.canPoll(window()?.visible)) return;
     const now = Date.now();
     const sp = spaces();
     for (const s of sp) if (!this.shown.has(s.id)) this.born[s.id] ??= now;
@@ -517,8 +514,7 @@ export default class Spaces extends View {
   }
 
   render(cx) {
-    if (!checking() && this.pausedWhileHidden && window()?.visible !== false) {
-      this.pausedWhileHidden = false;
+    if (!checking() && this.lifecycle.consumeResumeOnRender(window()?.visible)) {
       this.pollAgentScreens(cx);
       this.checkNew(cx);
     }

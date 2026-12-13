@@ -158,3 +158,72 @@ export async function openExternalTarget(target, execFn, platform = "linux") {
     return false;
   }
 }
+
+/**
+ * Closed lifecycle state machine for sidebar and reader panel views.
+ * Replaces overlapping `alive` and `pausedWhileHidden` boolean flags.
+ * Phases: "active" | "paused_hidden" | "closed".
+ */
+export class PanelLifecycle {
+  constructor() {
+    /** @type {"active" | "paused_hidden" | "closed"} */
+    this.phase = "active";
+  }
+
+  isAlive() {
+    return this.phase !== "closed";
+  }
+
+  close() {
+    this.phase = "closed";
+  }
+
+  /**
+   * Returns true if polling may proceed; transitions active -> paused_hidden when hidden.
+   * @param {boolean | undefined} visible
+   */
+  canPoll(visible) {
+    if (this.phase === "closed") return false;
+    if (visible === false) {
+      this.phase = "paused_hidden";
+      return false;
+    }
+    if (this.phase === "paused_hidden") this.phase = "active";
+    return true;
+  }
+
+  /**
+   * Returns true once when a paused panel becomes visible again on render.
+   * @param {boolean | undefined} visible
+   */
+  consumeResumeOnRender(visible) {
+    if (this.phase !== "paused_hidden" || visible === false) return false;
+    this.phase = "active";
+    return true;
+  }
+}
+
+/**
+ * Closed single-flight gate for async panel operations ("idle" | "in_flight").
+ */
+export class AsyncSlot {
+  constructor() {
+    /** @type {"idle" | "in_flight"} */
+    this.state = "idle";
+  }
+
+  isBusy() {
+    return this.state === "in_flight";
+  }
+
+  /** @param {PanelLifecycle} lifecycle */
+  tryEnter(lifecycle) {
+    if (!lifecycle.isAlive() || this.state !== "idle") return false;
+    this.state = "in_flight";
+    return true;
+  }
+
+  finish() {
+    this.state = "idle";
+  }
+}

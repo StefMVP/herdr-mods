@@ -19,6 +19,8 @@ import {
 } from "./desktop-activity.js";
 import { expandHome, loadRuntimeConfig, parseRuntimeConfig } from "./runtime-config.js";
 import {
+  AsyncSlot,
+  PanelLifecycle,
   findLayoutNode,
   isSidebarNarrow,
   openExternalTarget,
@@ -80,8 +82,7 @@ export function primarySignalAlert(config, alerts) {
 export default class SidebarFlow extends View {
   init(_props, cx) {
     this.config = parseRuntimeConfig(null);
-    this.alive = true;
-    this.pausedWhileHidden = false;
+    this.lifecycle = new PanelLifecycle();
     this.agentScreens = new ActivityScreens();
     this.screenTargets = [];
 
@@ -93,15 +94,15 @@ export default class SidebarFlow extends View {
     this.botStateDir = expandHome(this.config.bots.state_dir, home());
     this.botStatePath = `${this.botStateDir}/state.json`;
     this.botCli = this.config.bots.cli;
-    this.loadingBots = false;
+    this.botsSlot = new AsyncSlot();
     this.dragBot = null;
     this.overBot = null;
 
     this.reportsState = { kind: "idle" };
-    this.loadingReports = false;
+    this.reportsSlot = new AsyncSlot();
 
     this.alerts = [];
-    this.loadingSignals = false;
+    this.signalsSlot = new AsyncSlot();
     this.lastSignalsPoll = 0;
 
     if (checking() || props()?.part === "top") return;
@@ -129,15 +130,11 @@ export default class SidebarFlow extends View {
   }
 
   close() {
-    this.alive = false;
+    this.lifecycle.close();
   }
 
   pollScreens(cx) {
-    if (checking() || !this.alive) return;
-    if (window()?.visible === false) {
-      this.pausedWhileHidden = true;
-      return;
-    }
+    if (checking() || !this.lifecycle.canPoll(window()?.visible)) return;
     const targets = terminals().map(screenTarget);
     this.screenTargets = targets;
     const mode = this.config?.spaces_working?.activity_read_mode ?? "in_process_then_hc";
@@ -157,7 +154,7 @@ export default class SidebarFlow extends View {
         address => readScreen(address, mode, terminalRows, hc),
         () => {
           publish(true);
-          if (this.alive) cx.notify();
+          if (this.lifecycle.isAlive()) cx.notify();
         },
         Date.now,
       );
@@ -168,17 +165,17 @@ export default class SidebarFlow extends View {
   watchBotState(cx) {
     cx.spawn(async cx => {
       try {
-        while (this.alive) {
+        while (this.lifecycle.isAlive()) {
           await watchFolder(this.botStateDir);
-          if (this.alive) this.refreshBots(cx);
+          if (this.lifecycle.isAlive()) this.refreshBots(cx);
         }
       } catch {}
     });
   }
 
   refreshBots(cx) {
-    if (this.loadingBots || !this.alive || window()?.visible === false) return;
-    this.loadingBots = true;
+    if (this.botsSlot.isBusy() || !this.lifecycle.canPoll(window()?.visible)) return;
+    if (!this.botsSlot.tryEnter(this.lifecycle)) return;
     cx.spawn(async cx => {
       try {
         const text = await readTextFile(this.botStatePath);
@@ -190,39 +187,31 @@ export default class SidebarFlow extends View {
           this.botSpaceIds = new Set(Array.isArray(ids) ? ids : parsed.map(b => b.space_id).filter(Boolean));
         }
       } catch {}
-      this.loadingBots = false;
-      if (this.alive) cx.notify();
+      this.botsSlot.finish();
+      if (this.lifecycle.isAlive()) cx.notify();
     });
   }
 
   refreshReports(cx) {
-    if (this.loadingReports || !this.alive) return;
-    if (window()?.visible === false) {
-      this.pausedWhileHidden = true;
-      return;
-    }
+    if (this.reportsSlot.isBusy() || !this.lifecycle.canPoll(window()?.visible)) return;
     if (this.config?.reports?.enabled === false || this.config?.sidebar_flow?.show_reports === false) {
       this.reportsState = { kind: "empty" };
       return;
     }
-    this.loadingReports = true;
+    if (!this.reportsSlot.tryEnter(this.lifecycle)) return;
     cx.spawn(async cx => {
       try {
         this.reportsState = await loadReports(this.config, { execFn: exec, homeDir: home(), now: Date.now() });
       } catch {
         this.reportsState = { kind: "empty" };
       }
-      this.loadingReports = false;
-      if (this.alive) cx.notify();
+      this.reportsSlot.finish();
+      if (this.lifecycle.isAlive()) cx.notify();
     });
   }
 
   refreshSignals(cx, force = false) {
-    if (this.loadingSignals || !this.alive) return;
-    if (window()?.visible === false) {
-      this.pausedWhileHidden = true;
-      return;
-    }
+    if (this.signalsSlot.isBusy() || !this.lifecycle.canPoll(window()?.visible)) return;
     if (this.config?.signals?.enabled === false || this.config?.sidebar_flow?.show_signals === false) {
       this.alerts = [];
       return;
@@ -231,15 +220,15 @@ export default class SidebarFlow extends View {
     const now = Date.now();
     if (!force && now - this.lastSignalsPoll < pollMs) return;
     this.lastSignalsPoll = now;
-    this.loadingSignals = true;
+    if (!this.signalsSlot.tryEnter(this.lifecycle)) return;
     cx.spawn(async cx => {
       try {
         this.alerts = await pollAlertSignals({ execFn: exec, now: Date.now() });
       } catch {
         this.alerts = [];
       }
-      this.loadingSignals = false;
-      if (this.alive) cx.notify();
+      this.signalsSlot.finish();
+      if (this.lifecycle.isAlive()) cx.notify();
     });
   }
 
@@ -491,8 +480,7 @@ export default class SidebarFlow extends View {
     if (props()?.part === "top") return this.renderTopBar(t, collapsed);
     if (props()?.botMenu) return this.renderBotMenu(props().botMenu, t);
 
-    if (!checking() && this.pausedWhileHidden && window()?.visible !== false) {
-      this.pausedWhileHidden = false;
+    if (!checking() && this.lifecycle.consumeResumeOnRender(window()?.visible)) {
       this.pollScreens(cx);
       this.refreshReports(cx);
       this.refreshSignals(cx, false);

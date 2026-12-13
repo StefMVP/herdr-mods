@@ -5,7 +5,7 @@ import { View, div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { appHome, checking, exec, home, readTextFile, theme, window } from "herdr";
 import { loadRuntimeConfig, parseRuntimeConfig } from "./runtime-config.js";
-import { openExternalTarget, sectionHeading } from "./ui-kit.js";
+import { AsyncSlot, PanelLifecycle, openExternalTarget, sectionHeading } from "./ui-kit.js";
 import { loadReports, reportOpenTarget } from "./ports/reports-port.js";
 
 const POLL_MS = 30_000;
@@ -14,9 +14,8 @@ export default class Reports extends View {
   init(_props, cx) {
     this.config = parseRuntimeConfig(null);
     this.state = { kind: "idle" };
-    this.loading = false;
-    this.alive = true;
-    this.pausedWhileHidden = false;
+    this.lifecycle = new PanelLifecycle();
+    this.loadSlot = new AsyncSlot();
     if (checking()) return;
     cx.spawn(async cx => {
       this.config = await loadRuntimeConfig(readTextFile, appHome());
@@ -26,24 +25,20 @@ export default class Reports extends View {
   }
 
   close() {
-    this.alive = false;
+    this.lifecycle.close();
   }
 
   refresh(cx) {
-    if (this.loading || !this.alive) return;
-    if (window()?.visible === false) {
-      this.pausedWhileHidden = true;
-      return;
-    }
-    this.loading = true;
+    if (this.loadSlot.isBusy() || !this.lifecycle.canPoll(window()?.visible)) return;
+    if (!this.loadSlot.tryEnter(this.lifecycle)) return;
     cx.spawn(async cx => {
       try {
         this.state = await loadReports(this.config, { execFn: exec, homeDir: home(), now: Date.now() });
       } catch {
         this.state = { kind: "empty" };
       }
-      this.loading = false;
-      if (this.alive) cx.notify();
+      this.loadSlot.finish();
+      if (this.lifecycle.isAlive()) cx.notify();
     });
   }
 
@@ -66,8 +61,7 @@ export default class Reports extends View {
   }
 
   render(cx) {
-    if (!checking() && this.pausedWhileHidden && window()?.visible !== false) {
-      this.pausedWhileHidden = false;
+    if (!checking() && this.lifecycle.consumeResumeOnRender(window()?.visible)) {
       this.refresh(cx);
     }
     const t = theme();

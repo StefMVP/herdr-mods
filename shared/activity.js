@@ -88,12 +88,15 @@ export function interactiveApp(app) {
   return app === "codex" ? "codex" : null;
 }
 
-/** Permission hooks can fire before auto-approval. AG can report a plan when its input is available.
+/** Permission hooks can fire before auto-approval. AG can report transient startup auth or a plan when its input is available.
  * @param {AgentReport | null | undefined} report */
 export function needsScreenConfirmation(report) {
   if (!report) return false;
   const app = interactiveApp(report.app);
-  if (app === "antigravity") return typeof report.msg === "string" && /^approve plan\??$/iu.test(report.msg.trim());
+  if (app === "antigravity") {
+    return report.kind === "auth"
+      || (typeof report.msg === "string" && /^approve plan\??$/iu.test(report.msg.trim()));
+  }
   return app !== null && (report.kind === "permission" || report.kind === "question");
 }
 

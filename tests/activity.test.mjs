@@ -6,11 +6,13 @@ import {
   SCREEN_INTERVAL,
   SCREEN_MAX_AGE,
   countBySpace,
+  needsScreenConfirmation,
   observeScreen,
   threadActivity,
   workingUnits,
 } from "../shared/activity.js";
 import { desktopObservation, desktopThread, screenTarget } from "../shared/desktop-activity.js";
+import { AsyncSlot, PanelLifecycle } from "../shared/ui-kit.js";
 import { readScreen, rowsToText, shouldPublishScreens } from "../mods/spaces-working/main.js";
 
 test("rowsToText joins cells, handles empty cells and wrapped rows", () => {
@@ -149,4 +151,59 @@ test("ActivityScreens expires stale samples and countBySpace attributes descenda
     ],
   );
   assert.equal(counts.get("sp1"), 3);
+});
+
+test("needsScreenConfirmation gates transient antigravity auth blocks without blocking real prompts", () => {
+  const agAuthReport = { app: "antigravity", state: "blocked", kind: "auth", msg: "Sign in required" };
+  assert.equal(needsScreenConfirmation(agAuthReport), true);
+
+  // Startup auth flash without a blocked screen settles to idle/working rather than red blocked.
+  assert.equal(
+    threadActivity(
+      { live: true, agent: true, shown: "blocked", reported: "blocked", report: agAuthReport },
+      null,
+    ).phase,
+    "idle",
+  );
+  assert.equal(
+    threadActivity(
+      { live: true, agent: true, shown: "blocked", reported: "blocked", report: agAuthReport },
+      { activity: "working-composer", app: "antigravity", forks: 0 },
+    ).phase,
+    "working",
+  );
+  // Real blocked screen still surfaces blocked immediately.
+  assert.equal(
+    threadActivity(
+      { live: true, agent: true, shown: "blocked", reported: "blocked", report: agAuthReport },
+      { activity: "blocked", app: "antigravity", forks: 0 },
+    ).phase,
+    "blocked",
+  );
+});
+
+test("PanelLifecycle and AsyncSlot enforce closed active/paused/closed and single-flight states", () => {
+  const lc = new PanelLifecycle();
+  const slot = new AsyncSlot();
+  assert.equal(lc.phase, "active");
+  assert.equal(lc.canPoll(true), true);
+  assert.equal(lc.canPoll(false), false);
+  assert.equal(lc.phase, "paused_hidden");
+  assert.equal(lc.consumeResumeOnRender(false), false);
+  assert.equal(lc.consumeResumeOnRender(true), true);
+  assert.equal(lc.phase, "active");
+  assert.equal(lc.consumeResumeOnRender(true), false);
+
+  assert.equal(slot.tryEnter(lc), true);
+  assert.equal(slot.isBusy(), true);
+  assert.equal(slot.tryEnter(lc), false);
+  slot.finish();
+  assert.equal(slot.isBusy(), false);
+
+  lc.close();
+  assert.equal(lc.phase, "closed");
+  assert.equal(lc.isAlive(), false);
+  assert.equal(lc.canPoll(true), false);
+  assert.equal(lc.consumeResumeOnRender(true), false);
+  assert.equal(slot.tryEnter(lc), false);
 });

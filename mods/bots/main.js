@@ -10,7 +10,7 @@ import {
 } from "herdr";
 import { SCREEN_KEY } from "./desktop-activity.js";
 import { expandHome, loadRuntimeConfig, parseRuntimeConfig } from "./runtime-config.js";
-import { sectionHeading, unreadDot, workingBadge } from "./ui-kit.js";
+import { AsyncSlot, PanelLifecycle, sectionHeading, unreadDot, workingBadge } from "./ui-kit.js";
 import {
   botRelativeTime,
   botSummaryLine,
@@ -33,8 +33,8 @@ export default class Bots extends View {
     this.stateDir = expandHome(this.config.bots.state_dir, home());
     this.statePath = `${this.stateDir}/state.json`;
     this.cli = this.config.bots.cli;
-    this.loading = false;
-    this.alive = true;
+    this.lifecycle = new PanelLifecycle();
+    this.loadSlot = new AsyncSlot();
     this.pressed = null;
     this.over = null;
     if (checking()) return;
@@ -50,23 +50,22 @@ export default class Bots extends View {
   }
 
   close() {
-    this.alive = false;
+    this.lifecycle.close();
   }
 
   watchState(cx) {
     cx.spawn(async cx => {
       try {
-        while (this.alive) {
+        while (this.lifecycle.isAlive()) {
           await watchFolder(this.stateDir);
-          if (this.alive) this.refresh(cx);
+          if (this.lifecycle.isAlive()) this.refresh(cx);
         }
       } catch (_) {}
     });
   }
 
   refresh(cx) {
-    if (this.loading || !this.alive) return;
-    this.loading = true;
+    if (!this.loadSlot.tryEnter(this.lifecycle)) return;
     cx.spawn(async cx => {
       try {
         const text = await readTextFile(this.statePath);
@@ -75,8 +74,8 @@ export default class Bots extends View {
           if (parsed.length > 0 || text.includes('"bots"')) this.bots = parsed;
         }
       } catch (_) {}
-      this.loading = false;
-      if (this.alive) cx.notify();
+      this.loadSlot.finish();
+      if (this.lifecycle.isAlive()) cx.notify();
     });
   }
 

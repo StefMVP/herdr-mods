@@ -6,7 +6,7 @@ import {
   terminals, theme, window,
 } from "herdr";
 import { loadRuntimeConfig, parseRuntimeConfig } from "./runtime-config.js";
-import { findLayoutNode, openExternalTarget } from "./ui-kit.js";
+import { AsyncSlot, PanelLifecycle, findLayoutNode, openExternalTarget } from "./ui-kit.js";
 import {
   ADAPTER_LABELS,
   formatMarkdownWithEntities,
@@ -57,11 +57,11 @@ export function activeMainStackChild(layoutTree) {
 
 export default class CleanReader extends View {
   init(_props, cx) {
-    this.alive = true;
+    this.lifecycle = new PanelLifecycle();
     this.config = parseRuntimeConfig(null);
     this.lastRequestedChild = null;
-    this.loading = false;
-    this.sending = false;
+    this.loadSlot = new AsyncSlot();
+    this.sendSlot = new AsyncSlot();
     this.lastPollAt = 0;
     this.lastTerminal = null;
     this.lastDigest = "";
@@ -86,7 +86,7 @@ export default class CleanReader extends View {
 
     cx.spawn(async cx => {
       this.config = await loadRuntimeConfig(readTextFile, appHome());
-      if (!this.alive) return;
+      if (!this.lifecycle.isAlive()) return;
       const initial = readPreferredMode(this.config);
       if (shared(SHARED_MODE_KEY) !== initial) setShared(SHARED_MODE_KEY, initial);
       cx.notify();
@@ -94,9 +94,9 @@ export default class CleanReader extends View {
 
     if (part === "toggle") {
       cx.spawn(async cx => {
-        while (this.alive) {
+        while (this.lifecycle.isAlive()) {
           const cmd = await nextCommand();
-          if (!this.alive) break;
+          if (!this.lifecycle.isAlive()) break;
           if (cmd === "toggle") {
             const current = readPreferredMode(this.config);
             this.setMode(current === "clean" ? "tty" : "clean", cx);
@@ -107,15 +107,15 @@ export default class CleanReader extends View {
     }
 
     cx.spawn(async cx => {
-      while (this.alive) {
+      while (this.lifecycle.isAlive()) {
         const cmd = await nextCommand();
-        if (!this.alive) break;
+        if (!this.lifecycle.isAlive()) break;
         if (cmd === "focus") this.focusComposer(cx);
       }
     });
 
     cx.timer.every(250, cx => {
-      if (!this.alive || window()?.visible === false) return;
+      if (!this.lifecycle.canPoll(window()?.visible)) return;
       const isActive = activeMainStackChild(layout()) === "reader";
       const target = this.currentTarget();
       this.syncComposerFocus(isActive, target.terminal, cx);
@@ -131,16 +131,16 @@ export default class CleanReader extends View {
   }
 
   close() {
-    this.alive = false;
+    this.lifecycle.close();
     this.input?.release();
   }
 
   focusComposer(cx) {
-    if (!this.alive || !this.input) return;
+    if (!this.lifecycle.isAlive() || !this.input) return;
     this.input.focus();
     // Re-assert once after GPUI settles click/tab-switch focus handoff.
     cx.timer.after(60, () => {
-      if (!this.alive || !this.input) return;
+      if (!this.lifecycle.isAlive() || !this.input) return;
       if (activeMainStackChild(layout()) === "reader" && window()?.active !== false) {
         this.input.focus();
       }
@@ -200,7 +200,7 @@ export default class CleanReader extends View {
     if (this.lastRequestedChild === routed.stackChild) return;
     this.lastRequestedChild = routed.stackChild;
     cx.spawn(async () => {
-      if (!this.alive) return;
+      if (!this.lifecycle.isAlive()) return;
       run("layout.select", { stack: MAIN_STACK_ID, child: routed.stackChild });
       if (routed.stackChild === "reader") {
         setShared(SHARED_FOCUS_SEQ_KEY, Number(shared(SHARED_FOCUS_SEQ_KEY) ?? 0) + 1);
@@ -209,8 +209,7 @@ export default class CleanReader extends View {
   }
 
   refresh(cx, target) {
-    if (this.loading || !this.alive || !target?.terminal) return;
-    this.loading = true;
+    if (!target?.terminal || !this.loadSlot.tryEnter(this.lifecycle)) return;
     this.lastPollAt = Date.now();
     const addr = target.terminal;
     const switched = addr !== this.lastTerminal;
@@ -220,8 +219,8 @@ export default class CleanReader extends View {
     cx.spawn(async cx => {
       try {
         const res = await hc(["read", addr, "--lines", lines]);
-        if (!this.alive || addr !== this.lastTerminal) {
-          this.loading = false;
+        if (!this.lifecycle.isAlive() || addr !== this.lastTerminal) {
+          this.loadSlot.finish();
           return;
         }
         if (res.code === 0) {
@@ -238,18 +237,18 @@ export default class CleanReader extends View {
             if (pinned && this.parsed.blocks.length > 0 && (switched || this.parsed.blocks.length >= prevBlocksLen)) {
               const lastIdx = this.parsed.blocks.length - 1;
               cx.timer.after(16, () => {
-                if (this.alive) this.scroll?.scroll_to_item(lastIdx);
+                if (this.lifecycle.isAlive()) this.scroll?.scroll_to_item(lastIdx);
               });
             }
           }
         }
       } catch (err) {
-        if (this.alive) {
+        if (this.lifecycle.isAlive()) {
           this.error = String(err?.message ?? err);
           cx.notify();
         }
       }
-      this.loading = false;
+      this.loadSlot.finish();
     });
   }
 
@@ -266,11 +265,11 @@ export default class CleanReader extends View {
   }
 
   sendReply(cx) {
-    if (this.sending || !this.input) return;
+    if (this.sendSlot.isBusy() || !this.input) return;
     const text = this.input.value().trim();
     const target = this.currentTarget();
     if (!text || !target.terminal) return;
-    this.sending = true;
+    if (!this.sendSlot.tryEnter(this.lifecycle)) return;
     this.error = null;
     cx.notify();
     const args = ["send", target.terminal, text];
@@ -279,7 +278,10 @@ export default class CleanReader extends View {
     cx.spawn(async cx => {
       try {
         const res = await hc(args);
-        if (!this.alive) return;
+        if (!this.lifecycle.isAlive()) {
+          this.sendSlot.finish();
+          return;
+        }
         if (res.code === 0) {
           this.input.set_value("");
           this.focusComposer(cx);
@@ -289,10 +291,10 @@ export default class CleanReader extends View {
           this.error = (res.stderr || res.stdout || "Could not send message").trim();
         }
       } catch (err) {
-        if (this.alive) this.error = String(err?.message ?? err);
+        if (this.lifecycle.isAlive()) this.error = String(err?.message ?? err);
       }
-      this.sending = false;
-      if (this.alive) cx.notify();
+      this.sendSlot.finish();
+      if (this.lifecycle.isAlive()) cx.notify();
     });
   }
 
@@ -303,11 +305,11 @@ export default class CleanReader extends View {
       try {
         await hc(["keys", target.terminal, ...keys]);
       } catch (err) {
-        if (this.alive) this.error = String(err?.message ?? err);
+        if (this.lifecycle.isAlive()) this.error = String(err?.message ?? err);
       }
-      if (!this.alive) return;
+      if (!this.lifecycle.isAlive()) return;
       this.lastPollAt = 0;
-      cx.timer.after(120, cx => { if (this.alive) this.refresh(cx, this.currentTarget()); });
+      cx.timer.after(120, cx => { if (this.lifecycle.isAlive()) this.refresh(cx, this.currentTarget()); });
     });
   }
 
@@ -666,7 +668,7 @@ export default class CleanReader extends View {
     const isActive = activeMainStackChild(layout()) === "reader";
     if (!checking()) {
       this.syncComposerFocus(isActive, target.terminal, cx);
-      if (isActive && target.terminal && target.terminal !== this.lastTerminal && !this.loading) {
+      if (isActive && target.terminal && target.terminal !== this.lastTerminal && !this.loadSlot.isBusy()) {
         this.refresh(cx, target);
       }
     }
@@ -746,11 +748,11 @@ export default class CleanReader extends View {
             h_flex()
               .id("rd-send").h(36).px(14).flex_none().items_center().justify_center().rounded(6)
               .role("button").accessibility_label("Send message")
-              .bg(hasDraft && !this.sending ? t.solid : t.surface)
-              .text_color(hasDraft && !this.sending ? t.solid_foreground : t.dim)
+              .bg(hasDraft && !this.sendSlot.isBusy() ? t.solid : t.surface)
+              .text_color(hasDraft && !this.sendSlot.isBusy() ? t.solid_foreground : t.dim)
               .text_size(sz.meta).font_medium()
-              .when(hasDraft && !this.sending, el => el.on_click((_e, cx) => this.sendReply(cx)))
-              .child(this.sending ? "Sending…" : "Send"),
+              .when(hasDraft && !this.sendSlot.isBusy(), el => el.on_click((_e, cx) => this.sendReply(cx)))
+              .child(this.sendSlot.isBusy() ? "Sending…" : "Send"),
           ),
       );
   }
